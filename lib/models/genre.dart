@@ -23,11 +23,11 @@ class MusicGenre {
     MusicGenre(
       id: 'classical_ragas',
       name: 'Classical Ragas & Sitar',
-      subtitle: 'Pt. Ravi Shankar, Hariprasad Chaurasia, Zakir Hussain',
+      subtitle: 'Pt. Hariprasad Chaurasia, Ravi Shankar, Zakir Hussain',
       icon: Icons.graphic_eq_rounded,
       gradient: [Color(0xFF78350F), Color(0xFF451A03)],
-      searchQuery: 'Indian Classical Instrumental Raga',
-      subcategories: ['All', 'Bansuri Flute', 'Sitar Raga', 'Tabla Solo', 'Morning Ragas', 'Evening Ragas', 'Carnatic Classical'],
+      searchQuery: 'Hariprasad Chaurasia Ravi Shankar Classical',
+      subcategories: ['All', 'Hariprasad Chaurasia Flute', 'Pandit Ravi Shankar Sitar', 'Zakir Hussain Tabla', 'Bismillah Khan Shehnai', 'Pandit Bhimsen Joshi', 'Ustad Rashid Khan Classical'],
     ),
     MusicGenre(
       id: 'ghazals',
@@ -62,8 +62,8 @@ class MusicGenre {
       subtitle: 'Ludovico Einaudi, Yiruma, Chopin, Hans Zimmer',
       icon: Icons.piano_rounded,
       gradient: [Color(0xFF0F766E), Color(0xFF134E4A)],
-      searchQuery: 'Peaceful Piano Classical Calm',
-      subcategories: ['All', 'Ludovico Einaudi', 'Yiruma', 'Chopin & Beethoven', 'Hans Zimmer Score', 'Focus & Study', 'Sleep Piano'],
+      searchQuery: 'Ludovico Einaudi Piano',
+      subcategories: ['All', 'Ludovico Einaudi', 'Yiruma River Flows In You', 'Chopin Nocturne Piano', 'Hans Zimmer Time', 'Beethoven Moonlight Sonata'],
     ),
     MusicGenre(
       id: 'bollywood_romance',

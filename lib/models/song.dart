@@ -7,6 +7,7 @@ class Song {
   final String image;
   String? streamUrl;
   final bool isRestricted;
+  final String? localFilePath;
 
   Song({
     required this.id,
@@ -17,7 +18,10 @@ class Song {
     required this.image,
     this.streamUrl,
     this.isRestricted = false,
+    this.localFilePath,
   });
+
+  bool get isDownloaded => localFilePath != null && localFilePath!.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -28,6 +32,7 @@ class Song {
     'image': image,
     'streamUrl': streamUrl,
     'isRestricted': isRestricted,
+    'localFilePath': localFilePath,
   };
 
   factory Song.fromJson(Map<String, dynamic> json) => Song(
@@ -39,6 +44,7 @@ class Song {
     image: json['image'] as String? ?? '',
     streamUrl: json['streamUrl'] as String?,
     isRestricted: json['isRestricted'] as bool? ?? false,
+    localFilePath: json['localFilePath'] as String?,
   );
 
   Song copyWith({
@@ -50,6 +56,7 @@ class Song {
     String? image,
     String? streamUrl,
     bool? isRestricted,
+    String? localFilePath,
   }) {
     return Song(
       id: id ?? this.id,
@@ -60,6 +67,7 @@ class Song {
       image: image ?? this.image,
       streamUrl: streamUrl ?? this.streamUrl,
       isRestricted: isRestricted ?? this.isRestricted,
+      localFilePath: localFilePath ?? this.localFilePath,
     );
   }
 

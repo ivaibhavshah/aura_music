@@ -47,9 +47,7 @@ class _GenreDetailScreenState extends State<GenreDetailScreen> {
       _selectedSubcategory = sub;
     });
 
-    final q = sub == 'All'
-        ? widget.genre.searchQuery
-        : '${widget.genre.name} $sub';
+    final q = sub == 'All' ? widget.genre.searchQuery : sub;
     _fetchGenreSongs(q);
   }
 
@@ -97,8 +95,6 @@ class _GenreDetailScreenState extends State<GenreDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<MusicProvider>();
-
     return Scaffold(
       backgroundColor: const Color(0xFF0B0E14),
       body: CustomScrollView(
@@ -213,7 +209,7 @@ class _GenreDetailScreenState extends State<GenreDetailScreen> {
                     onPressed: _songs.isEmpty
                         ? null
                         : () {
-                            provider.playSong(_songs.first, queue: _songs, index: 0);
+                            context.read<MusicProvider>().playSong(_songs.first, queue: _songs, index: 0);
                           },
                   ),
                 ],

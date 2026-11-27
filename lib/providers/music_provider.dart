@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../models/song.dart';
@@ -6,9 +7,13 @@ import '../models/playlist.dart';
 import '../models/lyric_line.dart';
 import '../services/saavn_service.dart';
 import '../services/spotify_service.dart';
+import '../services/youtube_service.dart';
+import '../services/download_service.dart';
 import '../services/lyrics_service.dart';
 import '../services/storage_service.dart';
 import '../services/aura_audio_handler.dart';
+import '../services/lyrics_translation_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class MusicProvider with ChangeNotifier {
   final AudioPlayer _player = AudioPlayer();
@@ -18,6 +23,8 @@ class MusicProvider with ChangeNotifier {
   Song? _currentSong;
   bool _isPlaying = false;
   bool _isLoading = false;
+  bool _isOffline = false;
+  String? _playbackError;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
   bool _isShuffle = false;
@@ -29,10 +36,14 @@ class MusicProvider with ChangeNotifier {
   List<Playlist> _playlists = [];
   List<Song> _likedSongs = [];
   List<Song> _recentSongs = [];
+  List<Song> _downloadedSongs = [];
 
   // Lyrics
   SongLyrics? _currentLyrics;
   bool _isLoadingLyrics = false;
+  String _lyricsLanguage = 'original';
+  bool _isTranslatingLyrics = false;
+  List<LyricLine> _displayLyricLines = [];
 
   // Quality preference ('320', '160', '96')
   String _audioQuality = '320';
@@ -82,6 +93,8 @@ class MusicProvider with ChangeNotifier {
   Song? get currentSong => _currentSong;
   bool get isPlaying => _isPlaying;
   bool get isLoading => _isLoading;
+  bool get isOffline => _isOffline;
+  String? get playbackError => _playbackError;
   Duration get position => _position;
   Duration get duration => _duration;
   bool get isShuffle => _isShuffle;
@@ -91,11 +104,16 @@ class MusicProvider with ChangeNotifier {
   List<Playlist> get playlists => _playlists;
   List<Song> get likedSongs => _likedSongs;
   List<Song> get recentSongs => _recentSongs;
+  List<Song> get downloadedSongs => _downloadedSongs;
   SongLyrics? get currentLyrics => _currentLyrics;
   bool get isLoadingLyrics => _isLoadingLyrics;
+  String get lyricsLanguage => _lyricsLanguage;
+  bool get isTranslatingLyrics => _isTranslatingLyrics;
+  List<LyricLine> get displayLyricLines => _displayLyricLines;
   String get audioQuality => _audioQuality;
 
   bool isLiked(String songId) => _likedSongs.any((s) => s.id == songId);
+  bool isDownloaded(String songId) => _downloadedSongs.any((s) => s.id == songId);
 
   Future<void> refreshPlaylists() async {
     _playlists = await StorageService.loadPlaylists();
@@ -106,8 +124,12 @@ class MusicProvider with ChangeNotifier {
     _playlists = await StorageService.loadPlaylists();
     _likedSongs = await StorageService.loadLikedSongs();
     _recentSongs = await StorageService.loadRecentSongs();
+    _downloadedSongs = await StorageService.loadDownloadedSongs();
     _audioQuality = await StorageService.loadAudioQuality();
+    final prefs = await SharedPreferences.getInstance();
+    _lyricsLanguage = prefs.getString('aura_lyrics_lang') ?? 'original';
     notifyListeners();
+    checkConnectivity();
 
     _posSub = _player.onPositionChanged.listen((p) {
       _position = p;
@@ -138,6 +160,24 @@ class MusicProvider with ChangeNotifier {
 
   bool _isFetchingAutoplay = false;
 
+  Future<bool> checkConnectivity() async {
+    try {
+      final result = await InternetAddress.lookup('jiosaavn.com').timeout(const Duration(seconds: 2));
+      final online = result.isNotEmpty && result.first.rawAddress.isNotEmpty;
+      if (_isOffline == online) {
+        _isOffline = !online;
+        notifyListeners();
+      }
+      return online;
+    } catch (_) {
+      if (!_isOffline) {
+        _isOffline = true;
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
   /// Plays a given song with automatic multi-tier stream resolution
   Future<void> playSong(
     Song song, {
@@ -154,16 +194,55 @@ class MusicProvider with ChangeNotifier {
     }
 
     _isLoading = true;
+    _playbackError = null;
     _currentSong = song;
     _position = Duration.zero;
     _duration = Duration(seconds: song.duration);
     _currentLyrics = null;
     notifyListeners();
 
-    // 1. Fetch Lyrics in parallel
+    // Stop any currently playing track immediately so old audio never lingers
+    try {
+      await _player.stop();
+      _isPlaying = false;
+    } catch (_) {}
+
+    // 1. Check if local offline file exists first
+    Song? downloadedMatch;
+    for (final s in _downloadedSongs) {
+      if (s.id == song.id) {
+        downloadedMatch = s;
+        break;
+      }
+    }
+    final localPath = downloadedMatch?.localFilePath ?? song.localFilePath;
+    if (localPath != null && File(localPath).existsSync()) {
+      final offlineSong = (downloadedMatch ?? song).copyWith(localFilePath: localPath);
+      _currentSong = offlineSong;
+      if (_currentIndex >= 0 && _currentIndex < _queue.length) {
+        _queue[_currentIndex] = offlineSong;
+      }
+      try {
+        await _player.play(DeviceFileSource(localPath));
+        _addToRecent(offlineSong);
+        _syncNotification();
+      } catch (e) {
+        debugPrint('Local playback error: $e');
+        _playbackError = 'Could not play offline file for "${song.title}"';
+      }
+      _isLoading = false;
+      _syncNotification();
+      notifyListeners();
+      if (!_isOffline) {
+        _loadLyrics(song.title, song.artist);
+      }
+      return;
+    }
+
+    // 2. Fetch Lyrics in parallel (online)
     _loadLyrics(song.title, song.artist);
 
-    // 2. Resolve stream URL if not present or expired
+    // 3. Resolve stream URL if not present or expired
     String? streamUrl = song.streamUrl;
     Song resolved = song;
 
@@ -187,21 +266,32 @@ class MusicProvider with ChangeNotifier {
         _queue[_currentIndex] = resolved;
       }
       try {
-        await _player.stop();
         await _player.play(UrlSource(streamUrl));
+        _isOffline = false;
         _addToRecent(resolved);
         _syncNotification();
       } catch (e) {
         debugPrint('Playback error: $e');
+        await checkConnectivity();
+        _isPlaying = false;
+        _playbackError = _isOffline
+            ? 'Offline: "${song.title}" is not downloaded'
+            : 'Playback failed for "${song.title}"';
       }
+    } else {
+      await checkConnectivity();
+      _isPlaying = false;
+      _playbackError = _isOffline
+          ? 'Offline: "${song.title}" is not downloaded'
+          : 'Could not load "${song.title}"';
     }
 
     _isLoading = false;
     _syncNotification();
     notifyListeners();
 
-    // 3. Spotify / YouTube Music Autoplay: automatically queue up similar songs!
-    if (autoRecommend && _queue.length <= 1) {
+    // 4. Autoplay: automatically queue up similar songs when online
+    if (autoRecommend && _queue.length <= 1 && !_isOffline && _playbackError == null) {
       _populateAutoplayQueue(resolved);
     }
   }
@@ -237,8 +327,55 @@ class MusicProvider with ChangeNotifier {
 
     final lyrics = await LyricsService.getLyrics(title, artist);
     _currentLyrics = lyrics;
+    _displayLyricLines = lyrics.syncedLines;
     _isLoadingLyrics = false;
     notifyListeners();
+
+    if (_lyricsLanguage != 'original' && lyrics.hasSynced) {
+      await _applyLyricsLanguage(_lyricsLanguage);
+    }
+  }
+
+  Future<void> setLyricsLanguage(String lang) async {
+    if (_lyricsLanguage == lang) return;
+    _lyricsLanguage = lang;
+    notifyListeners();
+
+    await _applyLyricsLanguage(lang);
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('aura_lyrics_lang', lang);
+  }
+
+  Future<void> _applyLyricsLanguage(String lang) async {
+    if (_currentLyrics == null || !_currentLyrics!.hasSynced || _currentSong == null) {
+      _displayLyricLines = _currentLyrics?.syncedLines ?? [];
+      notifyListeners();
+      return;
+    }
+
+    if (lang == 'original') {
+      _displayLyricLines = _currentLyrics!.syncedLines;
+      notifyListeners();
+      return;
+    }
+
+    _isTranslatingLyrics = true;
+    notifyListeners();
+
+    try {
+      final transformed = await LyricsTranslationService.transform(
+        songId: _currentSong!.id,
+        lines: _currentLyrics!.syncedLines,
+        targetLang: lang,
+      );
+      _displayLyricLines = transformed;
+    } catch (_) {
+      _displayLyricLines = _currentLyrics!.syncedLines;
+    } finally {
+      _isTranslatingLyrics = false;
+      notifyListeners();
+    }
   }
 
   Future<void> togglePlayPause() async {
@@ -261,6 +398,23 @@ class MusicProvider with ChangeNotifier {
   Future<void> next() async {
     if (_queue.isEmpty) return;
 
+    if (_isOffline) {
+      // Find next downloaded song in queue
+      for (int offset = 1; offset <= _queue.length; offset++) {
+        final candidateIdx = (_currentIndex + offset) % _queue.length;
+        if (isDownloaded(_queue[candidateIdx].id)) {
+          _currentIndex = candidateIdx;
+          await playSong(_queue[candidateIdx], queue: _queue, index: candidateIdx, autoRecommend: false);
+          return;
+        }
+      }
+      // Fallback to downloadedSongs if none in current queue
+      if (_downloadedSongs.isNotEmpty) {
+        await playSong(_downloadedSongs.first, queue: _downloadedSongs, index: 0, autoRecommend: false);
+        return;
+      }
+    }
+
     if (_isShuffle && _queue.length > 1) {
       final nextIdx = (DateTime.now().millisecondsSinceEpoch) % _queue.length;
       playSong(_queue[nextIdx], queue: _queue, index: nextIdx, autoRecommend: false);
@@ -272,12 +426,12 @@ class MusicProvider with ChangeNotifier {
       playSong(_queue[_currentIndex], queue: _queue, index: _currentIndex, autoRecommend: false);
 
       // Approaching end of queue: fetch more recommended tracks proactively
-      if (_queue.length - _currentIndex <= 3 && _currentSong != null) {
+      if (_queue.length - _currentIndex <= 3 && _currentSong != null && !_isOffline) {
         _populateAutoplayQueue(_currentSong!);
       }
     } else {
       // End of queue reached: fetch more autoplay tracks dynamically!
-      if (_currentSong != null) {
+      if (_currentSong != null && !_isOffline) {
         await _populateAutoplayQueue(_currentSong!);
         if (_currentIndex + 1 < _queue.length) {
           _currentIndex++;
@@ -296,6 +450,16 @@ class MusicProvider with ChangeNotifier {
     if (_position.inSeconds > 3) {
       seek(Duration.zero);
       return;
+    }
+    if (_isOffline) {
+      for (int offset = 1; offset <= _queue.length; offset++) {
+        final candidateIdx = (_currentIndex - offset + _queue.length) % _queue.length;
+        if (isDownloaded(_queue[candidateIdx].id)) {
+          _currentIndex = candidateIdx;
+          playSong(_queue[candidateIdx], queue: _queue, index: candidateIdx, autoRecommend: false);
+          return;
+        }
+      }
     }
     if (_currentIndex - 1 >= 0) {
       _currentIndex--;
@@ -359,6 +523,129 @@ class MusicProvider with ChangeNotifier {
   Future<void> deletePlaylist(String playlistId) async {
     _playlists.removeWhere((p) => p.id == playlistId);
     await StorageService.savePlaylists(_playlists);
+    notifyListeners();
+  }
+
+  /// Creates a new custom playlist
+  Future<Playlist> createPlaylist(String name, {String cover = ''}) async {
+    final newPlaylist = Playlist(
+      id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
+      name: name.trim().isEmpty ? 'My Playlist' : name.trim(),
+      cover: cover.trim(),
+      tracks: [],
+    );
+    _playlists.insert(0, newPlaylist);
+    await StorageService.savePlaylists(_playlists);
+    notifyListeners();
+    return newPlaylist;
+  }
+
+  /// Adds a song to a specific playlist
+  Future<bool> addSongToPlaylist(String playlistId, Song song) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx == -1) return false;
+
+    final target = _playlists[idx];
+    if (target.tracks.any((t) => t.id == song.id)) {
+      return false; // Already in playlist
+    }
+
+    final updatedTracks = List<Song>.from(target.tracks)..add(song);
+    final updatedCover = target.cover.isEmpty && song.image.isNotEmpty ? song.image : target.cover;
+
+    _playlists[idx] = Playlist(
+      id: target.id,
+      name: target.name,
+      cover: updatedCover,
+      tracks: updatedTracks,
+    );
+
+    await StorageService.savePlaylists(_playlists);
+    notifyListeners();
+    return true;
+  }
+
+  /// Removes a song from a specific playlist
+  Future<void> removeSongFromPlaylist(String playlistId, String songId) async {
+    final idx = _playlists.indexWhere((p) => p.id == playlistId);
+    if (idx == -1) return;
+
+    final target = _playlists[idx];
+    final updatedTracks = target.tracks.where((t) => t.id != songId).toList();
+
+    _playlists[idx] = Playlist(
+      id: target.id,
+      name: target.name,
+      cover: target.cover,
+      tracks: updatedTracks,
+    );
+
+    await StorageService.savePlaylists(_playlists);
+    notifyListeners();
+  }
+
+  /// Imports playlist from YouTube or YouTube Music
+  Future<bool> importYouTubePlaylist(String url) async {
+    final playlist = await YouTubeService.fetchPlaylist(url);
+    if (playlist != null && playlist.tracks.isNotEmpty) {
+      _playlists.insert(0, playlist);
+      await StorageService.savePlaylists(_playlists);
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Imports playlist or album from JioSaavn
+  Future<bool> importJioSaavnPlaylist(String url) async {
+    final playlist = await SaavnService.fetchPlaylistOrAlbum(url, quality: _audioQuality);
+    if (playlist != null && playlist.tracks.isNotEmpty) {
+      _playlists.insert(0, playlist);
+      await StorageService.savePlaylists(_playlists);
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Downloads a song to device storage for offline playback
+  Future<bool> downloadSong(Song song, {void Function(double)? onProgress}) async {
+    final downloaded = await DownloadService.downloadSong(song, onProgress: onProgress);
+    if (downloaded != null && downloaded.localFilePath != null) {
+      _downloadedSongs.removeWhere((s) => s.id == song.id);
+      _downloadedSongs.insert(0, downloaded);
+      await StorageService.saveDownloadedSongs(_downloadedSongs);
+
+      if (_currentSong?.id == song.id) {
+        _currentSong = downloaded;
+      }
+      for (int i = 0; i < _queue.length; i++) {
+        if (_queue[i].id == song.id) {
+          _queue[i] = downloaded;
+        }
+      }
+
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
+  /// Removes downloaded offline song
+  Future<void> deleteDownloadedSong(Song song) async {
+    await DownloadService.deleteSong(song);
+    _downloadedSongs.removeWhere((s) => s.id == song.id);
+    await StorageService.saveDownloadedSongs(_downloadedSongs);
+
+    if (_currentSong?.id == song.id) {
+      _currentSong = _currentSong?.copyWith(localFilePath: null);
+    }
+    for (int i = 0; i < _queue.length; i++) {
+      if (_queue[i].id == song.id) {
+        _queue[i] = _queue[i].copyWith(localFilePath: null);
+      }
+    }
+
     notifyListeners();
   }
 

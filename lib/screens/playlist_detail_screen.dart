@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/playlist.dart';
 import '../providers/music_provider.dart';
 import '../widgets/song_tile.dart';
@@ -44,6 +45,24 @@ class PlaylistDetailScreen extends StatelessWidget {
     );
   }
 
+  void _sharePlaylist(BuildContext context, Playlist pl) {
+    if (pl.tracks.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Playlist has no tracks to share')),
+      );
+      return;
+    }
+    final buffer = StringBuffer();
+    buffer.writeln('🎵 Aura Music Playlist: ${pl.name}');
+    buffer.writeln('Total Tracks: ${pl.tracks.length}\n');
+    for (int i = 0; i < pl.tracks.length; i++) {
+      final t = pl.tracks[i];
+      buffer.writeln('${i + 1}. ${t.title} - ${t.artist}');
+    }
+    buffer.writeln('\nImport into Aura Music with 1 tap!');
+    Share.share(buffer.toString(), subject: pl.name);
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<MusicProvider>();
@@ -65,6 +84,13 @@ class PlaylistDetailScreen extends StatelessWidget {
               icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white),
               onPressed: () => Navigator.pop(context),
             ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.share_rounded, color: Colors.white),
+                tooltip: 'Share Playlist',
+                onPressed: () => _sharePlaylist(context, currentPl),
+              ),
+            ],
             flexibleSpace: FlexibleSpaceBar(
               background: Container(
                 decoration: BoxDecoration(
@@ -197,15 +223,29 @@ class PlaylistDetailScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
-                      side: const BorderSide(color: Colors.redAccent, width: 1.2),
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                      foregroundColor: Colors.white70,
+                      side: const BorderSide(color: Colors.white24, width: 1.2),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
                     ),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                    label: const Text('Delete', style: TextStyle(fontWeight: FontWeight.w600)),
-                    onPressed: () => _confirmDelete(context),
+                    icon: const Icon(Icons.share_rounded, size: 18),
+                    label: const Text('Share', style: TextStyle(fontWeight: FontWeight.w600)),
+                    onPressed: () => _sharePlaylist(context, currentPl),
                   ),
+                  if (currentPl.id != 'liked_songs' && currentPl.id != 'downloaded_songs') ...[
+                    const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        side: const BorderSide(color: Colors.redAccent, width: 1.2),
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                      label: const Text('Delete', style: TextStyle(fontWeight: FontWeight.w600)),
+                      onPressed: () => _confirmDelete(context),
+                    ),
+                  ],
                 ],
               ),
             ),

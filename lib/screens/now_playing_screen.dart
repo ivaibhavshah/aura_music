@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/music_provider.dart';
+import '../widgets/song_options_bottom_sheet.dart';
 import 'lyrics_view.dart';
 
 class NowPlayingScreen extends StatefulWidget {
@@ -65,14 +66,27 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                     ),
                     Column(
                       children: [
-                        Text(
-                          'PLAYING FROM PLAYLIST',
-                          style: TextStyle(
-                            color: Colors.white.withOpacity(0.5),
-                            fontSize: 10,
-                            letterSpacing: 1.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              provider.isDownloaded(song.id)
+                                  ? 'PLAYING OFFLINE'
+                                  : (provider.isOffline ? 'OFFLINE MODE' : 'PLAYING FROM PLAYLIST'),
+                              style: TextStyle(
+                                color: provider.isDownloaded(song.id)
+                                    ? const Color(0xFF10B981)
+                                    : (provider.isOffline ? Colors.amber : Colors.white.withOpacity(0.5)),
+                                fontSize: 10,
+                                letterSpacing: 1.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            if (provider.isDownloaded(song.id)) ...[
+                              const SizedBox(width: 4),
+                              const Icon(Icons.offline_pin_rounded, color: Color(0xFF10B981), size: 12),
+                            ],
+                          ],
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -85,22 +99,56 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                         ),
                       ],
                     ),
-                    IconButton(
-                      icon: Icon(
-                        _showLyrics ? Icons.music_note_rounded : Icons.lyrics_rounded,
-                        color: _showLyrics ? const Color(0xFF10B981) : Colors.white70,
-                        size: 24,
-                      ),
-                      tooltip: _showLyrics ? 'Show Artwork' : 'Show Lyrics',
-                      onPressed: () {
-                        setState(() {
-                          _showLyrics = !_showLyrics;
-                        });
-                      },
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: Icon(
+                            _showLyrics ? Icons.music_note_rounded : Icons.lyrics_rounded,
+                            color: _showLyrics ? const Color(0xFF10B981) : Colors.white70,
+                            size: 24,
+                          ),
+                          tooltip: _showLyrics ? 'Show Artwork' : 'Show Lyrics',
+                          onPressed: () {
+                            setState(() {
+                              _showLyrics = !_showLyrics;
+                            });
+                          },
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.more_vert_rounded, color: Colors.white70, size: 24),
+                          tooltip: 'Song Options',
+                          onPressed: () => SongOptionsBottomSheet.show(context, song),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
+
+              // Offline / Playback Error Banner
+              if (provider.playbackError != null)
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 18),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          provider.playbackError!,
+                          style: const TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
 
               // 2. Middle Content: Album Artwork OR Synced Lyrics
               Expanded(

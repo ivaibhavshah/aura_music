@@ -10,6 +10,7 @@ import 'providers/music_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/downloads_screen.dart';
 import 'widgets/mini_player.dart';
 import 'widgets/floating_glass_nav_bar.dart';
 import 'widgets/update_dialog.dart';
@@ -116,15 +117,19 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     HomeScreen(),
     SearchScreen(),
     LibraryScreen(),
+    DownloadsScreen(),
   ];
 
   @override
   Widget build(BuildContext context) {
+    final isOffline = context.select<MusicProvider, bool>((p) => p.isOffline);
+    final safeIndex = (!isOffline && _currentIndex > 2) ? 0 : _currentIndex;
+
     return Scaffold(
       backgroundColor: const Color(0xFF0B0E14),
       extendBody: true,
       body: IndexedStack(
-        index: _currentIndex,
+        index: safeIndex,
         children: _screens,
       ),
       bottomSheet: Container(
@@ -134,7 +139,8 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
           children: [
             const MiniPlayer(),
             FloatingGlassNavBar(
-              currentIndex: _currentIndex,
+              currentIndex: safeIndex,
+              showDownloads: isOffline,
               onTap: (index) {
                 setState(() => _currentIndex = index);
               },

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import '../models/song.dart';
+import '../models/playlist.dart';
+import '../models/update_info.dart';
 import '../providers/music_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/song_tile.dart';
@@ -18,14 +21,28 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  AppUpdateInfo? _availableUpdate;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<MusicProvider>().refreshPlaylists();
+        _checkUpdateSilently();
       }
     });
+  }
+
+  Future<void> _checkUpdateSilently() async {
+    try {
+      final info = await UpdateService.checkForUpdate();
+      if (mounted && info.hasUpdate) {
+        setState(() {
+          _availableUpdate = info;
+        });
+      }
+    } catch (_) {}
   }
 
   void _showQualityPicker(BuildContext context) {
@@ -92,51 +109,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _manualCheckForUpdate(BuildContext context) async {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Row(
-          children: [
-            SizedBox(
-              width: 16,
-              height: 16,
-              child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF10B981)),
-            ),
-            SizedBox(width: 12),
-            Text('Checking for new version...'),
-          ],
-        ),
-        duration: Duration(seconds: 1),
-        backgroundColor: Color(0xFF161B26),
-      ),
-    );
 
-    final info = await UpdateService.checkForUpdate(ignoreSkipped: true);
-    if (!context.mounted) return;
-
-    if (info.hasUpdate) {
-      UpdateDialog.show(context, info);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Aura Music is up to date! (v${info.currentVersion})"),
-          backgroundColor: const Color(0xFF10B981),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<MusicProvider>();
-    final recent = provider.recentSongs;
-    final playlists = provider.playlists;
+    final recent = context.select<MusicProvider, List<Song>>((p) => p.recentSongs);
+    final playlists = context.select<MusicProvider, List<Playlist>>((p) => p.playlists);
+    final audioQuality = context.select<MusicProvider, String>((p) => p.audioQuality);
 
     return Scaffold(
       backgroundColor: const Color(0xFF0B0E14),
       body: SafeArea(
         child: CustomScrollView(
+          physics: const ClampingScrollPhysics(),
           slivers: [
             // Top App Bar (Overflow-proof)
             SliverToBoxAdapter(
@@ -179,23 +164,37 @@ class _HomeScreenState extends State<HomeScreen> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Updates Button
-                        IconButton(
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                          tooltip: 'Check Updates',
-                          icon: Container(
-                            padding: const EdgeInsets.all(7),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF161B26),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                        // Update Available Badge (Hidden by default, shown ONLY when new update is available)
+                        if (_availableUpdate != null && _availableUpdate!.hasUpdate) ...[
+                          InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => UpdateDialog.show(context, _availableUpdate!),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.system_update_rounded, color: Color(0xFF10B981), size: 14),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    'v${_availableUpdate!.latestVersion} Available',
+                                    style: const TextStyle(
+                                      color: Color(0xFF10B981),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            child: const Icon(Icons.system_update_rounded, color: Color(0xFF10B981), size: 16),
                           ),
-                          onPressed: () => _manualCheckForUpdate(context),
-                        ),
-                        const SizedBox(width: 6),
+                          const SizedBox(width: 8),
+                        ],
                         // Quality Chip
                         InkWell(
                           borderRadius: BorderRadius.circular(18),
@@ -213,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 const Icon(Icons.high_quality_rounded, color: Color(0xFF10B981), size: 16),
                                 const SizedBox(width: 4),
                                 Text(
-                                  '${provider.audioQuality}k',
+                                  '${audioQuality}k',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 11,
@@ -230,6 +229,41 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+
+            // Offline Mode Banner
+            if (context.select<MusicProvider, bool>((p) => p.isOffline))
+              SliverToBoxAdapter(
+                child: Container(
+                  margin: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.amber.withValues(alpha: 0.35)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.wifi_off_rounded, color: Colors.amber, size: 18),
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'Offline Mode • Playing downloaded songs only',
+                          style: TextStyle(color: Colors.amber, fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => context.read<MusicProvider>().checkConnectivity(),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Retry', style: TextStyle(color: Colors.white, fontSize: 12)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
 
             // Import Quick Banner
             SliverToBoxAdapter(
@@ -253,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const Text(
-                              'Import Any Spotify Playlist',
+                              'Import Any Playlist',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -262,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                             const SizedBox(height: 4),
                             const Text(
-                              'Free 320kbps playback • Synced lyrics',
+                              'YouTube, JioSaavn, Spotify & Custom Lists',
                               style: TextStyle(color: Colors.white70, fontSize: 12),
                             ),
                             const SizedBox(height: 10),
@@ -428,7 +462,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   child: GestureDetector(
                                     onTap: () {
                                       if (pl.tracks.isNotEmpty) {
-                                        provider.playSong(pl.tracks.first, queue: pl.tracks, index: 0);
+                                        context.read<MusicProvider>().playSong(pl.tracks.first, queue: pl.tracks, index: 0);
                                       }
                                     },
                                     child: Container(

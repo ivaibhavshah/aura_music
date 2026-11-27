@@ -7,8 +7,9 @@ class StorageService {
   static const String _keyPlaylists = 'aura_playlists';
   static const String _keyLiked = 'aura_liked_songs';
   static const String _keyRecent = 'aura_recent_songs';
+  static const String _keyDownloaded = 'aura_downloaded_songs';
   static const String _keyQuality = 'aura_audio_quality';
-  static const String _keyVersionFlag = 'aura_playlists_v2_diverse';
+  static const String _keyVersionFlag = 'aura_playlists_v3_verified';
 
   static Future<List<Playlist>> loadPlaylists() async {
     try {
@@ -25,19 +26,7 @@ class StorageService {
 
       final list = json.decode(raw) as List<dynamic>;
       final playlists = list.map((p) => Playlist.fromJson(p as Map<String, dynamic>)).toList();
-
-      // If user had only the 2 legacy hip hop presets, upgrade to balanced collection
-      final isOnlyLegacy = playlists.isNotEmpty &&
-          playlists.every((p) => p.id == 'pl_punjabi_bass' || p.id == 'pl_desi_hiphop');
-
-      if (isOnlyLegacy) {
-        final def = _defaultPlaylists();
-        await savePlaylists(def);
-        await prefs.setBool(_keyVersionFlag, true);
-        return def;
-      }
-
-      return playlists;
+      return playlists.isNotEmpty ? playlists : _defaultPlaylists();
     } catch (e) {
       return _defaultPlaylists();
     }
@@ -85,6 +74,24 @@ class StorageService {
     await prefs.setString(_keyRecent, json.encode(data));
   }
 
+  static Future<List<Song>> loadDownloadedSongs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyDownloaded);
+      if (raw == null) return [];
+      final list = json.decode(raw) as List<dynamic>;
+      return list.map((s) => Song.fromJson(s as Map<String, dynamic>)).toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveDownloadedSongs(List<Song> songs) async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = songs.map((s) => s.toJson()).toList();
+    await prefs.setString(_keyDownloaded, json.encode(data));
+  }
+
   static Future<String> loadAudioQuality() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(_keyQuality) ?? '320';
@@ -100,12 +107,12 @@ class StorageService {
       Playlist(
         id: 'pl_classical_ragas',
         name: 'Timeless Classical & Ragas 🪕',
-        cover: 'https://c.saavncdn.com/182/Call-Of-The-Valley-Hindi-1995-20201124110825-500x500.jpg',
+        cover: 'https://c.saavncdn.com/368/Pt-Hariprasad-Chaurasia-Flute-Hindi-2000-20200919143940-500x500.jpg',
         tracks: [
-          Song(id: 'c1', title: 'Raga Mishra Piloo (Flute & Sitar)', artist: 'Pt. Hariprasad Chaurasia, Pt. Ravi Shankar', image: 'https://c.saavncdn.com/182/Call-Of-The-Valley-Hindi-1995-20201124110825-500x500.jpg', duration: 420),
-          Song(id: 'c2', title: 'Morning Raga - Bhairav', artist: 'Ustad Bismillah Khan, Zakir Hussain', image: 'https://c.saavncdn.com/182/Call-Of-The-Valley-Hindi-1995-20201124110825-500x500.jpg', duration: 360),
-          Song(id: 'c3', title: 'Call of the Valley', artist: 'Pt. Shiv Kumar Sharma, Hariprasad Chaurasia', image: 'https://c.saavncdn.com/182/Call-Of-The-Valley-Hindi-1995-20201124110825-500x500.jpg', duration: 410),
-          Song(id: 'c4', title: 'Bhoopali Raga (Santoor Melody)', artist: 'Pt. Shiv Kumar Sharma', image: 'https://c.saavncdn.com/182/Call-Of-The-Valley-Hindi-1995-20201124110825-500x500.jpg', duration: 310),
+          Song(id: 'qtQWu2CF', title: 'Ahir Lalit - Flute Raga', artist: 'Pandit Hariprasad Chaurasia', album: 'Pt. Hariprasad Chaurasia - Flute', image: 'https://c.saavncdn.com/368/Pt-Hariprasad-Chaurasia-Flute-Hindi-2000-20200919143940-500x500.jpg', duration: 420),
+          Song(id: 's_clN6u8', title: 'Mishra Piloo Gat - Sitar', artist: 'Pandit Ravi Shankar', album: 'Monument of Strings', image: 'https://c.saavncdn.com/705/Ravi-Shankar-Monument-Of-Strings-Sitar-1991-500x500.jpg', duration: 380),
+          Song(id: 'Ce5aLgnq', title: 'Jaijaiwanti - Flute Melody', artist: 'Pandit Hariprasad Chaurasia', album: 'Pt. Hariprasad Chaurasia - Flute', image: 'https://c.saavncdn.com/368/Pt-Hariprasad-Chaurasia-Flute-Hindi-2000-20200919143940-500x500.jpg', duration: 360),
+          Song(id: 'IpxeqiRd', title: 'Raga Shuddha Sarang', artist: 'Pandit Hariprasad Chaurasia', album: 'Classical Masterpieces', image: 'https://c.saavncdn.com/368/Pt-Hariprasad-Chaurasia-Flute-Hindi-2000-20200919143940-500x500.jpg', duration: 410),
         ],
       ),
       Playlist(
@@ -113,32 +120,32 @@ class StorageService {
         name: 'Soulful Ghazals & Mehfil ☕',
         cover: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg',
         tracks: [
-          Song(id: 'g1', title: 'Hothon Se Chhoo Lo Tum', artist: 'Jagjit Singh', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 298),
-          Song(id: 'g2', title: 'Jhuki Jhuki Si Nazar', artist: 'Jagjit Singh', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 302),
-          Song(id: 'g3', title: 'Ranjish Hi Sahi', artist: 'Mehdi Hassan', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 375),
-          Song(id: 'g4', title: 'Chupke Chupke Raat Din', artist: 'Ghulam Ali', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 340),
+          Song(id: 'D1OE3B1D', title: 'Hothon Se Chhu Lo Tum', artist: 'Jagjit Singh', album: 'Prem Geet', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 298),
+          Song(id: 'g2', title: 'Hoshwalon Ko Khabar Kya', artist: 'Jagjit Singh', album: 'Sarfarosh', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 302),
+          Song(id: 'g3', title: 'Koi Fariyaad', artist: 'Jagjit Singh', album: 'Tum Bin', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 375),
+          Song(id: 'g4', title: 'Chupke Chupke Raat Din', artist: 'Ghulam Ali', album: 'Mehfil-E-Ghazal', image: 'https://c.saavncdn.com/974/The-Very-Best-Of-Jagjit-Singh-Hindi-2016-500x500.jpg', duration: 340),
         ],
       ),
       Playlist(
         id: 'pl_bollywood_gold',
         name: 'Bollywood Golden Era 📻',
-        cover: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg',
+        cover: 'https://c.saavncdn.com/821/Blackmail-Hindi-1973-20190924060932-500x500.jpg',
         tracks: [
-          Song(id: 'b1', title: 'Pal Pal Dil Ke Paas', artist: 'Kishore Kumar', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 329),
-          Song(id: 'b2', title: 'Lag Ja Gale Se Phir', artist: 'Lata Mangeshkar', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 259),
-          Song(id: 'b3', title: 'Likhe Jo Khat Tujhe', artist: 'Mohammed Rafi', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 275),
-          Song(id: 'b4', title: 'O Mere Dil Ke Chain', artist: 'Kishore Kumar, R.D. Burman', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 278),
+          Song(id: '9rY8kaPt', title: 'Pal Pal Dil Ke Paas', artist: 'Kishore Kumar', album: 'Blackmail', image: 'https://c.saavncdn.com/821/Blackmail-Hindi-1973-20190924060932-500x500.jpg', duration: 329),
+          Song(id: 'b2', title: 'Lag Ja Gale Se Phir', artist: 'Lata Mangeshkar', album: 'Woh Kaun Thi', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 259),
+          Song(id: 'b3', title: 'O Mere Dil Ke Chain', artist: 'Kishore Kumar, R.D. Burman', album: 'Mere Jeevan Saathi', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 278),
+          Song(id: 'b4', title: 'Likhe Jo Khat Tujhe', artist: 'Mohammed Rafi', album: 'Kanyadaan', image: 'https://c.saavncdn.com/832/Kishore-Kumar-Romantic-Hits-Hindi-2018-20180802-500x500.jpg', duration: 275),
         ],
       ),
       Playlist(
         id: 'pl_peaceful_piano',
         name: 'Pure Acoustic & Piano 🎹',
-        cover: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg',
+        cover: 'https://c.saavncdn.com/817/Relaxing-Summer-Piano-Unknown-2026-20260623201044-500x500.jpg',
         tracks: [
-          Song(id: 'p1', title: 'Nuvole Bianche', artist: 'Ludovico Einaudi', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 358),
-          Song(id: 'p2', title: 'River Flows In You', artist: 'Yiruma', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 188),
-          Song(id: 'p3', title: 'Time (Inception Theme)', artist: 'Hans Zimmer', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 275),
-          Song(id: 'p4', title: 'Kasoor (Acoustic)', artist: 'Prateek Kuhad', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 197),
+          Song(id: 'Le8tFNaF', title: 'Una Mattina', artist: 'Ludovico Einaudi', album: 'The Intouchables', image: 'https://c.saavncdn.com/817/Relaxing-Summer-Piano-Unknown-2026-20260623201044-500x500.jpg', duration: 206),
+          Song(id: 'p2', title: 'Nuvole Bianche', artist: 'Ludovico Einaudi', album: 'In A Time Lapse', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 358),
+          Song(id: 'p3', title: 'River Flows In You', artist: 'Yiruma', album: 'First Love', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 188),
+          Song(id: 'p4', title: 'Time (Inception)', artist: 'Hans Zimmer', album: 'Inception Soundtrack', image: 'https://c.saavncdn.com/393/In-A-Time-Lapse-English-2013-500x500.jpg', duration: 275),
         ],
       ),
       Playlist(
@@ -146,10 +153,10 @@ class StorageService {
         name: 'Romantic Melodies & Chill 🌿',
         cover: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg',
         tracks: [
-          Song(id: 'r1', title: 'Tum Se Hi', artist: 'Mohit Chauhan, Pritam', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 323),
-          Song(id: 'r2', title: 'Kesariya', artist: 'Arijit Singh, Pritam', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 268),
-          Song(id: 'r3', title: 'Baarishein', artist: 'Anuv Jain', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 207),
-          Song(id: 'r4', title: 'Raabta', artist: 'Arijit Singh, Shreya Ghoshal', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 243),
+          Song(id: 'r1', title: 'Tum Se Hi', artist: 'Mohit Chauhan, Pritam', album: 'Jab We Met', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 323),
+          Song(id: 'r2', title: 'Kesariya', artist: 'Arijit Singh, Pritam', album: 'Brahmastra', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 268),
+          Song(id: 'r3', title: 'Baarishein', artist: 'Anuv Jain', album: 'Baarishein', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 207),
+          Song(id: 'r4', title: 'Raabta', artist: 'Arijit Singh, Shreya Ghoshal', album: 'Agent Vinod', image: 'https://c.saavncdn.com/092/Jab-We-Met-Hindi-2007-20190506140510-500x500.jpg', duration: 243),
         ],
       ),
       Playlist(
@@ -157,10 +164,10 @@ class StorageService {
         name: 'Urban Beats & Hip-Hop 👑',
         cover: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg',
         tracks: [
-          Song(id: 'h1', title: 'No Cap', artist: 'KR\$NA', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 187),
-          Song(id: 'h2', title: 'Khatta Flow', artist: 'Seedhe Maut, KR\$NA', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 220),
-          Song(id: 'h3', title: 'Mirchi', artist: 'DIVINE, MC Altaf, Phenom', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 218),
-          Song(id: 'h4', title: 'Brown Munde', artist: 'AP Dhillon, Gurinder Gill', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 254),
+          Song(id: 'h1', title: 'No Cap', artist: 'KR\$NA', album: 'No Cap', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 187),
+          Song(id: 'h2', title: 'Khatta Flow', artist: 'Seedhe Maut, KR\$NA', album: 'N', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 220),
+          Song(id: 'h3', title: 'Mirchi', artist: 'DIVINE, MC Altaf, Phenom', album: 'Punya Paap', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 218),
+          Song(id: 'h4', title: 'Brown Munde', artist: 'AP Dhillon, Gurinder Gill', album: 'Brown Munde', image: 'https://c.saavncdn.com/402/No-Cap-Hindi-2021-20260605065704-500x500.jpg', duration: 254),
         ],
       ),
     ];

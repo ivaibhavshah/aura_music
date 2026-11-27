@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 class FloatingGlassNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final bool showDownloads;
 
   const FloatingGlassNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
+    this.showDownloads = false,
   });
 
   @override
@@ -66,6 +68,13 @@ class FloatingGlassNavBar extends StatelessWidget {
                   inactiveIcon: Icons.library_music_outlined,
                   label: 'Library',
                 ),
+                if (showDownloads)
+                  _buildNavItem(
+                    index: 3,
+                    activeIcon: Icons.offline_pin_rounded,
+                    inactiveIcon: Icons.offline_pin_outlined,
+                    label: 'Offline',
+                  ),
               ],
             ),
           ),
