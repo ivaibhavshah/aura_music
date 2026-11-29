@@ -18,6 +18,8 @@ class UpdateService {
   ///   "force_update": false
   /// }
   static String manifestUrl = 'https://raw.githubusercontent.com/ivaibhavshah/aura_music/main/version.json';
+  static const String githubReleaseFallbackUrl =
+      'https://api.github.com/repos/ivaibhavshah/aura_music/releases/latest';
 
   static const String _keySkippedVersion = 'aura_skipped_version';
 
@@ -41,26 +43,23 @@ class UpdateService {
     final int currentBuild = currentInfo['buildNumber'];
 
     try {
-      final uri = Uri.parse(manifestUrl);
-      final response = await http.get(uri, headers: {
-        'User-Agent': 'AuraMusic-AppUpdateChecker',
-      }).timeout(const Duration(seconds: 6));
-
-      if (response.statusCode != 200) {
+      Map<String, dynamic>? data = await _fetchJson(
+        Uri.parse('$manifestUrl?t=${DateTime.now().millisecondsSinceEpoch}'),
+      );
+      data ??= await _fetchJson(Uri.parse(githubReleaseFallbackUrl));
+      if (data == null) {
         return AppUpdateInfo.noUpdate(
           currentVersion: currentVer,
           currentBuildNumber: currentBuild,
         );
       }
 
-      final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-
       final String remoteVer = (data['version'] ?? data['tag_name'] ?? '1.0.0')
           .toString()
           .replaceAll(RegExp(r'[^0-9\.]'), '');
       final int remoteBuild = (data['build_number'] as num?)?.toInt() ?? 0;
       final String changelog = (data['changelog'] ?? data['body'] ?? 'Performance improvements and bug fixes.').toString();
-      final String apkUrl = (data['apk_url'] ?? data['html_url'] ?? '').toString();
+      final String downloadUrl = _resolveDownloadUrl(data);
       final String releaseDate = (data['release_date'] ?? data['published_at'] ?? '').toString();
       final bool isForce = data['force_update'] as bool? ?? false;
 
@@ -90,7 +89,7 @@ class UpdateService {
         latestBuildNumber: remoteBuild,
         hasUpdate: isNewer,
         releaseNotes: changelog,
-        downloadUrl: apkUrl,
+        downloadUrl: downloadUrl,
         releaseDate: releaseDate,
         isForceUpdate: isForce,
       );
@@ -132,6 +131,43 @@ class UpdateService {
   static Future<void> skipVersion(String version) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keySkippedVersion, version);
+  }
+
+  static Future<Map<String, dynamic>?> _fetchJson(Uri uri) async {
+    try {
+      final response = await http.get(uri, headers: {
+        'User-Agent': 'AuraMusic-AppUpdateChecker',
+        'Cache-Control': 'no-cache',
+      }).timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return null;
+      return json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static String _resolveDownloadUrl(Map<String, dynamic> data) {
+    final isWindows = !kIsWeb && Platform.isWindows;
+    final directUrl = isWindows
+        ? (data['windows_url'] ?? '').toString()
+        : (data['apk_url'] ?? '').toString();
+    if (directUrl.isNotEmpty) return directUrl;
+
+    if (data['assets'] is List) {
+      final preferredExt = isWindows ? '.zip' : '.apk';
+      final preferredName = isWindows ? 'windows-x64.zip' : 'app-release.apk';
+      String? fallbackAsset;
+      for (final asset in (data['assets'] as List)) {
+        if (asset is Map && asset['browser_download_url'] is String) {
+          final url = asset['browser_download_url'] as String;
+          if (url.endsWith(preferredName)) return url;
+          if (url.endsWith(preferredExt)) fallbackAsset ??= url;
+        }
+      }
+      if (fallbackAsset != null) return fallbackAsset;
+    }
+
+    return (data['html_url'] ?? '').toString();
   }
 
   /// Launches the direct download link or GitHub release page in browser
