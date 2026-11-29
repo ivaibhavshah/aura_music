@@ -5,6 +5,7 @@ import '../models/playlist.dart';
 import '../providers/music_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/create_playlist_dialog.dart';
+import '../widgets/mini_player.dart';
 import 'playlist_detail_screen.dart';
 
 class LibraryScreen extends StatelessWidget {
@@ -389,7 +390,11 @@ class LibraryScreen extends StatelessWidget {
                 ),
               ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 120)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: MiniPlayer.bottomClearance(context, includeNavBar: true),
+              ),
+            ),
           ],
         ),
       ),

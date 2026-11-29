@@ -14,6 +14,21 @@ class NowPlayingScreen extends StatefulWidget {
 
 class _NowPlayingScreenState extends State<NowPlayingScreen> {
   bool _showLyrics = false;
+  double _dragOffset = 0.0;
+  bool _isDragging = false;
+
+  void _handleHorizontalDragEnd(DragEndDetails details, MusicProvider provider) {
+    final velocity = details.primaryVelocity ?? 0.0;
+    if (velocity < -250 || _dragOffset <= -50) {
+      provider.next();
+    } else if (velocity > 250 || _dragOffset >= 50) {
+      provider.previous();
+    }
+    setState(() {
+      _isDragging = false;
+      _dragOffset = 0.0;
+    });
+  }
 
   String _formatDuration(Duration d) {
     final minutes = d.inMinutes;
@@ -150,55 +165,78 @@ class _NowPlayingScreenState extends State<NowPlayingScreen> {
                   ),
                 ),
 
-              // 2. Middle Content: Album Artwork OR Synced Lyrics
+              // 2. Middle Content: Album Artwork OR Synced Lyrics (swipe left/right to skip)
               Expanded(
-                child: _showLyrics
-                    ? const LyricsView()
-                    : Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-                        child: Center(
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.6),
-                                    blurRadius: 30,
-                                    offset: const Offset(0, 15),
-                                  ),
-                                  BoxShadow(
-                                    color: const Color(0xFF10B981).withOpacity(0.15),
-                                    blurRadius: 40,
-                                    offset: const Offset(0, 10),
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(20),
-                                child: song.image.isNotEmpty
-                                    ? CachedNetworkImage(
-                                        imageUrl: song.image,
-                                        fit: BoxFit.cover,
-                                        placeholder: (_, __) => Container(
-                                          color: Colors.white10,
-                                          child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
-                                        ),
-                                        errorWidget: (_, __, ___) => Container(
-                                          color: Colors.white10,
-                                          child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
-                                        ),
-                                      )
-                                    : Container(
-                                        color: Colors.white10,
-                                        child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onHorizontalDragStart: (_) {
+                    setState(() => _isDragging = true);
+                  },
+                  onHorizontalDragUpdate: (details) {
+                    setState(() {
+                      _dragOffset = (_dragOffset + details.delta.dx).clamp(-90.0, 90.0);
+                    });
+                  },
+                  onHorizontalDragEnd: (details) => _handleHorizontalDragEnd(details, provider),
+                  onHorizontalDragCancel: () {
+                    setState(() {
+                      _isDragging = false;
+                      _dragOffset = 0.0;
+                    });
+                  },
+                  child: AnimatedContainer(
+                    duration: _isDragging ? Duration.zero : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    transform: Matrix4.translationValues(_dragOffset, 0, 0),
+                    child: _showLyrics
+                        ? const LyricsView()
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                            child: Center(
+                              child: AspectRatio(
+                                aspectRatio: 1,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.6),
+                                        blurRadius: 30,
+                                        offset: const Offset(0, 15),
                                       ),
+                                      BoxShadow(
+                                        color: const Color(0xFF10B981).withOpacity(0.15),
+                                        blurRadius: 40,
+                                        offset: const Offset(0, 10),
+                                      ),
+                                    ],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: song.image.isNotEmpty
+                                        ? CachedNetworkImage(
+                                            imageUrl: song.image,
+                                            fit: BoxFit.cover,
+                                            placeholder: (_, __) => Container(
+                                              color: Colors.white10,
+                                              child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
+                                            ),
+                                            errorWidget: (_, __, ___) => Container(
+                                              color: Colors.white10,
+                                              child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
+                                            ),
+                                          )
+                                        : Container(
+                                            color: Colors.white10,
+                                            child: const Icon(Icons.music_note, color: Colors.white24, size: 64),
+                                          ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                  ),
+                ),
               ),
 
               // 3. Track Info (Title, Artist, Like)

@@ -5,8 +5,44 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/music_provider.dart';
 import '../screens/now_playing_screen.dart';
 
-class MiniPlayer extends StatelessWidget {
+class MiniPlayer extends StatefulWidget {
   const MiniPlayer({super.key});
+
+  /// Returns the vertical space needed at the bottom of a scrollable view
+  /// so its last items are never hidden behind the floating MiniPlayer and/or
+  /// FloatingGlassNavBar.
+  static double bottomClearance(
+    BuildContext context, {
+    bool includeNavBar = false,
+    bool includeSystemPadding = false,
+  }) {
+    final hasSong = context.select<MusicProvider, bool>((p) => p.currentSong != null);
+    final navBarHeight = includeNavBar ? 82.0 : 0.0;
+    final miniPlayerHeight = hasSong ? 86.0 : 0.0;
+    final systemPadding = includeSystemPadding ? MediaQuery.paddingOf(context).bottom : 0.0;
+    return navBarHeight + miniPlayerHeight + systemPadding + 16.0;
+  }
+
+  @override
+  State<MiniPlayer> createState() => _MiniPlayerState();
+}
+
+class _MiniPlayerState extends State<MiniPlayer> {
+  double _dragOffset = 0.0;
+  bool _isDragging = false;
+
+  void _handleHorizontalDragEnd(DragEndDetails details, MusicProvider provider) {
+    final velocity = details.primaryVelocity ?? 0.0;
+    if (velocity < -250 || _dragOffset <= -42) {
+      provider.next();
+    } else if (velocity > 250 || _dragOffset >= 42) {
+      provider.previous();
+    }
+    setState(() {
+      _isDragging = false;
+      _dragOffset = 0.0;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +59,21 @@ class MiniPlayer extends StatelessWidget {
         : 0.0;
 
     return GestureDetector(
+      onHorizontalDragStart: (_) {
+        setState(() => _isDragging = true);
+      },
+      onHorizontalDragUpdate: (details) {
+        setState(() {
+          _dragOffset = (_dragOffset + details.delta.dx).clamp(-72.0, 72.0);
+        });
+      },
+      onHorizontalDragEnd: (details) => _handleHorizontalDragEnd(details, provider),
+      onHorizontalDragCancel: () {
+        setState(() {
+          _isDragging = false;
+          _dragOffset = 0.0;
+        });
+      },
       onTap: () {
         Navigator.of(context).push(
           PageRouteBuilder(
@@ -37,7 +88,10 @@ class MiniPlayer extends StatelessWidget {
           ),
         );
       },
-      child: Container(
+      child: AnimatedContainer(
+        duration: _isDragging ? Duration.zero : const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        transform: Matrix4.translationValues(_dragOffset, 0, 0),
         margin: const EdgeInsets.fromLTRB(16, 2, 16, 8),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),

@@ -11,6 +11,7 @@ import '../widgets/update_dialog.dart';
 import '../services/update_service.dart';
 import '../models/genre.dart';
 import '../widgets/genre_card.dart';
+import '../widgets/mini_player.dart';
 import 'playlist_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -538,7 +539,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
 
-            const SliverToBoxAdapter(child: SizedBox(height: 120)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: MiniPlayer.bottomClearance(context, includeNavBar: true),
+              ),
+            ),
           ],
         ),
       ),

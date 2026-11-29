@@ -21,7 +21,7 @@ import 'screens/playlist_detail_screen.dart';
 
 AuraAudioHandler? audioHandler;
 
-void main() async {
+void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -31,6 +31,11 @@ void main() async {
       systemNavigationBarIconBrightness: Brightness.light,
     ),
   );
+
+  final String? initialLink = args.cast<String?>().firstWhere(
+        (arg) => arg != null && arg.startsWith('auramusic://'),
+        orElse: () => null,
+      );
 
   // Initialize Android/iOS Notification Player, Lock Screen Scrubber & Android Auto MediaBrowser
   if (!kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) {
@@ -56,13 +61,15 @@ void main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => MusicProvider(audioHandler: audioHandler)),
       ],
-      child: const AuraMusicApp(),
+      child: AuraMusicApp(initialLink: initialLink),
     ),
   );
 }
 
 class AuraMusicApp extends StatelessWidget {
-  const AuraMusicApp({super.key});
+  final String? initialLink;
+
+  const AuraMusicApp({super.key, this.initialLink});
 
   @override
   Widget build(BuildContext context) {
@@ -80,13 +87,15 @@ class AuraMusicApp extends StatelessWidget {
         ),
         fontFamily: GoogleFonts.inter().fontFamily,
       ),
-      home: const MainNavigationShell(),
+      home: MainNavigationShell(initialLink: initialLink),
     );
   }
 }
 
 class MainNavigationShell extends StatefulWidget {
-  const MainNavigationShell({super.key});
+  final String? initialLink;
+
+  const MainNavigationShell({super.key, this.initialLink});
 
   @override
   State<MainNavigationShell> createState() => _MainNavigationShellState();
@@ -100,9 +109,45 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
   void initState() {
     super.initState();
     _initDeepLinks();
+    HardwareKeyboard.instance.addHandler(_handleMediaKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialLink != null && widget.initialLink!.isNotEmpty) {
+        _handleAuraLink(widget.initialLink!);
+      }
       _checkAutoUpdate();
     });
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleMediaKey);
+    super.dispose();
+  }
+
+  bool _handleMediaKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    final provider = context.read<MusicProvider>();
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.mediaPlayPause) {
+      provider.togglePlayPause();
+      return true;
+    } else if (key == LogicalKeyboardKey.mediaPlay) {
+      provider.play();
+      return true;
+    } else if (key == LogicalKeyboardKey.mediaPause) {
+      provider.pause();
+      return true;
+    } else if (key == LogicalKeyboardKey.mediaStop) {
+      provider.stop();
+      return true;
+    } else if (key == LogicalKeyboardKey.mediaTrackNext) {
+      provider.next();
+      return true;
+    } else if (key == LogicalKeyboardKey.mediaTrackPrevious) {
+      provider.previous();
+      return true;
+    }
+    return false;
   }
 
   void _initDeepLinks() {
@@ -178,20 +223,23 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
         index: safeIndex,
         children: _screens,
       ),
-      bottomSheet: Container(
-        color: Colors.transparent,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const MiniPlayer(),
-            FloatingGlassNavBar(
-              currentIndex: safeIndex,
-              showDownloads: isOffline,
-              onTap: (index) {
-                setState(() => _currentIndex = index);
-              },
-            ),
-          ],
+      bottomSheet: SafeArea(
+        top: false,
+        child: Container(
+          color: Colors.transparent,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const MiniPlayer(),
+              FloatingGlassNavBar(
+                currentIndex: safeIndex,
+                showDownloads: isOffline,
+                onTap: (index) {
+                  setState(() => _currentIndex = index);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

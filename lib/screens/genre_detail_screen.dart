@@ -306,12 +306,19 @@ class _GenreDetailScreenState extends State<GenreDetailScreen> {
               ),
             ),
 
-          const SliverToBoxAdapter(child: SizedBox(height: 120)),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: MiniPlayer.bottomClearance(context, includeSystemPadding: true),
+            ),
+          ),
         ],
       ),
-      bottomSheet: Container(
-        color: Colors.transparent,
-        child: const MiniPlayer(),
+      bottomSheet: SafeArea(
+        top: false,
+        child: Container(
+          color: Colors.transparent,
+          child: const MiniPlayer(),
+        ),
       ),
     );
   }

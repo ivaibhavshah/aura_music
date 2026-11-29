@@ -6,6 +6,7 @@ import '../services/saavn_service.dart';
 import '../providers/music_provider.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/genre_card.dart';
+import '../widgets/mini_player.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -170,6 +171,9 @@ class _SearchScreenState extends State<SearchScreen> {
                     )
                   : _results.isNotEmpty
                       ? ListView.builder(
+                          padding: EdgeInsets.only(
+                            bottom: MiniPlayer.bottomClearance(context, includeNavBar: true),
+                          ),
                           itemCount: _results.length,
                           itemBuilder: (context, index) {
                             final song = _results[index];
@@ -199,7 +203,12 @@ class _SearchScreenState extends State<SearchScreen> {
                               ),
                             )
                           : SingleChildScrollView(
-                              padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                8,
+                                20,
+                                MiniPlayer.bottomClearance(context, includeNavBar: true),
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

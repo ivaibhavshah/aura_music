@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_provider.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/mini_player.dart';
 
 class DownloadsScreen extends StatelessWidget {
   const DownloadsScreen({super.key});
@@ -110,7 +111,11 @@ class DownloadsScreen extends StatelessWidget {
                 ),
               ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 150)),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: MiniPlayer.bottomClearance(context, includeNavBar: true),
+              ),
+            ),
           ],
         ),
       ),
