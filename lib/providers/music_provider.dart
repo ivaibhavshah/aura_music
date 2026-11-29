@@ -124,15 +124,17 @@ class MusicProvider with ChangeNotifier {
 
   Future<void> _init() async {
     try {
-      await _player.setAudioContext(
-        AudioContext(
-          android: const AudioContextAndroid(
-            audioFocus: AndroidAudioFocus.none,
-            usageType: AndroidUsageType.media,
-            contentType: AndroidContentType.music,
-          ),
+      final audioContext = AudioContext(
+        android: const AudioContextAndroid(
+          isSpeakerphoneOn: false,
+          stayAwake: true,
+          audioFocus: AndroidAudioFocus.gain,
+          usageType: AndroidUsageType.media,
+          contentType: AndroidContentType.music,
         ),
       );
+      await AudioPlayer.global.setAudioContext(audioContext);
+      await _player.setAudioContext(audioContext);
     } catch (_) {}
     _playlists = await StorageService.loadPlaylists();
     _likedSongs = Song.deduplicate(await StorageService.loadLikedSongs());

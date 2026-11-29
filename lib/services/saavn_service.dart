@@ -358,6 +358,101 @@ class SaavnService {
         .where((s) => !Song.isSameTrack(s, seedSong))
         .toList();
   }
+
+  /// Fetches live Release Radar / New Releases from JioSaavn launch data.
+  static Future<List<NewReleaseItem>> fetchNewReleases({String quality = '320'}) async {
+    try {
+      final uri = Uri.parse(
+        'https://www.jiosaavn.com/api.php?__call=webapi.getLaunchData&api_version=4&_format=json&_marker=0&ctx=web6dot0',
+      );
+      final response = await http.get(uri, headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      }).timeout(const Duration(seconds: 8));
+
+      if (response.statusCode != 200) return [];
+      final data = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+
+      final rawItems = <dynamic>[
+        ...?data['new_albums'] as List<dynamic>?,
+        ...?data['new_trending'] as List<dynamic>?,
+      ];
+
+      final seenIds = <String>{};
+      final releases = <NewReleaseItem>[];
+
+      for (final raw in rawItems) {
+        if (raw is! Map<String, dynamic>) continue;
+        final type = (raw['type'] ?? '').toString();
+        if (type != 'song' && type != 'album' && type != 'playlist') continue;
+
+        final id = (raw['id'] ?? '').toString();
+        final title = unescapeHtml((raw['title'] ?? '').toString());
+        if (id.isEmpty || title.isEmpty || !seenIds.add('$type:$id')) continue;
+
+        var img = (raw['image'] as String? ?? '').replaceAll('150x150.jpg', '500x500.jpg');
+        if (img.startsWith('http://')) {
+          img = img.replaceFirst('http://', 'https://');
+        }
+
+        final moreInfo = raw['more_info'] as Map<String, dynamic>? ?? {};
+        final subtitle = unescapeHtml((raw['subtitle'] ?? moreInfo['music'] ?? '').toString());
+        final permaUrl = (raw['perma_url'] ?? '').toString();
+
+        Song? song;
+        if (type == 'song') {
+          final enc = moreInfo['encrypted_media_url'] as String?;
+          final streamUrl = decryptMediaUrl(enc, quality: quality);
+          if (streamUrl != null && streamUrl.isNotEmpty) {
+            final dur = int.tryParse((moreInfo['duration'] ?? '0').toString()) ?? 0;
+            song = Song(
+              id: id,
+              title: title,
+              artist: subtitle.isNotEmpty ? subtitle.split(' - ').first : 'New Release',
+              album: unescapeHtml((moreInfo['album'] ?? title).toString()),
+              duration: dur,
+              image: img,
+              streamUrl: streamUrl,
+            );
+          }
+        }
+
+        releases.add(NewReleaseItem(
+          id: id,
+          type: type,
+          title: title,
+          subtitle: subtitle.isNotEmpty ? subtitle : (type == 'album' ? 'New Album' : 'Featured'),
+          image: img,
+          permaUrl: permaUrl,
+          song: song,
+        ));
+        if (releases.length >= 20) break;
+      }
+
+      return releases;
+    } catch (_) {
+      return [];
+    }
+  }
+}
+
+class NewReleaseItem {
+  final String id;
+  final String type; // 'song', 'album', 'playlist'
+  final String title;
+  final String subtitle;
+  final String image;
+  final String permaUrl;
+  final Song? song;
+
+  const NewReleaseItem({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.subtitle,
+    required this.image,
+    required this.permaUrl,
+    this.song,
+  });
 }
 
 class _VibeProfile {

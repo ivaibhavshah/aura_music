@@ -12,11 +12,12 @@ Download the latest builds from the [GitHub Releases](https://github.com/ivaibha
 
 | Platform | Artifact | Direct Download |
 | :--- | :--- | :--- |
-| **Android** | Release APK | [app-release.apk](https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk) |
-| **Windows (x64)** | Installer (`.exe`) | [AuraMusic-windows-x64-setup.exe](https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64-setup.exe) |
-| **Windows (x64)** | Portable (`.zip`) | [AuraMusic-windows-x64.zip](https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64.zip) |
+| **Android** | Release APK | [AuraMusic-v1.2.5.apk](https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.5/AuraMusic-v1.2.5.apk) |
+| **Windows (x64)** | Installer (`.exe`) | [AuraMusic-v1.2.5-windows-x64-setup.exe](https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.5/AuraMusic-v1.2.5-windows-x64-setup.exe) |
+| **Windows (x64)** | Portable (`.zip`) | [AuraMusic-v1.2.5-windows-x64.zip](https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.5/AuraMusic-v1.2.5-windows-x64.zip) |
 
 ### Release History
+- **[v1.2.5](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.5)** *(2026-11-29)* — In-app update downloader & direct installer for Android/Windows, fixed Android Bluetooth media controls, and added Release Radar on Home screen.
 - **[v1.2.4](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.4)** *(2026-11-29)* — Added Windows desktop support (media keys, CLI `auramusic://` links, Windows update resolver), fixed bottom clearance behind player layout & added swipe-to-skip gestures, and added cache-busting & GitHub Releases API fallback for in-app updates.
 - **[v1.2.3](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.3)** *(2026-11-29)* — Added cache-busting and GitHub Releases API fallback in `UpdateService`.
 - **[v1.2.2](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.2)** *(2026-11-29)* — Prevented `audioplayers` from stealing audio focus from `MediaSession`.

@@ -1,8 +1,10 @@
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform, Process, ProcessStartMode, exit;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/update_info.dart';
@@ -157,32 +159,149 @@ class UpdateService {
 
     if (data['assets'] is List) {
       if (isWindows) {
+        String? versionedExe;
         String? fallbackExe;
         String? fallbackZip;
         for (final asset in (data['assets'] as List)) {
           if (asset is Map && asset['browser_download_url'] is String) {
             final url = asset['browser_download_url'] as String;
-            if (url.endsWith('windows-x64-setup.exe')) return url;
-            if (url.endsWith('.exe')) fallbackExe ??= url;
-            if (url.endsWith('windows-x64.zip')) fallbackZip ??= url;
+            final name = url.split('/').last;
+            if (name.startsWith('AuraMusic-v') && name.endsWith('windows-x64-setup.exe')) {
+              versionedExe = url;
+              break;
+            }
+            if (name.endsWith('windows-x64-setup.exe')) fallbackExe = url;
+            if (name.endsWith('.exe')) fallbackExe ??= url;
+            if (name.endsWith('windows-x64.zip')) fallbackZip ??= url;
           }
         }
+        if (versionedExe != null) return versionedExe;
         if (fallbackExe != null) return fallbackExe;
         if (fallbackZip != null) return fallbackZip;
       } else {
+        String? versionedApk;
         String? fallbackApk;
         for (final asset in (data['assets'] as List)) {
           if (asset is Map && asset['browser_download_url'] is String) {
             final url = asset['browser_download_url'] as String;
-            if (url.endsWith('app-release.apk')) return url;
-            if (url.endsWith('.apk')) fallbackApk ??= url;
+            final name = url.split('/').last;
+            if (name.startsWith('AuraMusic-v') && name.endsWith('.apk')) {
+              versionedApk = url;
+              break;
+            }
+            if (name.endsWith('app-release.apk')) fallbackApk = url;
+            if (name.endsWith('.apk')) fallbackApk ??= url;
           }
         }
+        if (versionedApk != null) return versionedApk;
         if (fallbackApk != null) return fallbackApk;
       }
     }
 
     return (data['html_url'] ?? '').toString();
+  }
+
+  static const MethodChannel _updaterChannel =
+      MethodChannel('com.auramusic.aura_music/updater');
+
+  static bool get supportsInAppInstall =>
+      !kIsWeb && (Platform.isAndroid || Platform.isWindows);
+
+  /// Downloads the release binary to the temp directory with progress callbacks.
+  static Future<File> downloadUpdate({
+    required AppUpdateInfo updateInfo,
+    required void Function(int receivedBytes, int totalBytes) onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final uri = Uri.parse(updateInfo.downloadUrl);
+    final tempDir = await getTemporaryDirectory();
+    final isWindows = !kIsWeb && Platform.isWindows;
+    final urlFileName = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
+    final String fileName;
+    if (isWindows) {
+      fileName = urlFileName.endsWith('.zip')
+          ? 'AuraMusic-v${updateInfo.latestVersion}-windows-x64.zip'
+          : 'AuraMusic-v${updateInfo.latestVersion}-windows-x64-setup.exe';
+    } else {
+      fileName = 'AuraMusic-v${updateInfo.latestVersion}.apk';
+    }
+
+    final targetFile = File('${tempDir.path}${Platform.pathSeparator}$fileName');
+    if (await targetFile.exists()) {
+      await targetFile.delete();
+    }
+
+    final client = http.Client();
+    final sink = targetFile.openWrite();
+    try {
+      final request = http.Request('GET', uri)
+        ..headers['User-Agent'] = 'AuraMusic-AppUpdater';
+      final response = await client.send(request);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception('Download failed (HTTP ${response.statusCode})');
+      }
+
+      final totalBytes = response.contentLength ?? 0;
+      var receivedBytes = 0;
+
+      await for (final chunk in response.stream) {
+        if (isCancelled != null && isCancelled()) {
+          throw Exception('Download cancelled');
+        }
+        sink.add(chunk);
+        receivedBytes += chunk.length;
+        onProgress(receivedBytes, totalBytes);
+      }
+      await sink.flush();
+      await sink.close();
+
+      if (receivedBytes == 0) {
+        throw Exception('Downloaded file is empty');
+      }
+      return targetFile;
+    } catch (e) {
+      await sink.close();
+      if (await targetFile.exists()) {
+        await targetFile.delete();
+      }
+      rethrow;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Launches the platform installer directly for a downloaded update file.
+  /// Returns `'started'` or `'permission_required'` (Android unknown sources).
+  static Future<String> installDownloadedUpdate(String filePath) async {
+    if (!kIsWeb && Platform.isAndroid) {
+      final res = await _updaterChannel.invokeMethod<String>(
+        'installApk',
+        {'filePath': filePath},
+      );
+      return res ?? 'started';
+    }
+
+    if (!kIsWeb && Platform.isWindows) {
+      if (filePath.toLowerCase().endsWith('.exe')) {
+        await Process.start(
+          filePath,
+          [],
+          mode: ProcessStartMode.detached,
+        );
+        // Exit shortly after spawning installer so aura_music.exe is not locked.
+        Future.delayed(const Duration(milliseconds: 500), () => exit(0));
+        return 'started';
+      } else {
+        await Process.start(
+          'explorer.exe',
+          ['/select,$filePath'],
+          mode: ProcessStartMode.detached,
+        );
+        return 'started';
+      }
+    }
+
+    return 'unsupported';
   }
 
   /// Launches the direct download link or GitHub release page in browser

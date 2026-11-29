@@ -1,8 +1,9 @@
+import 'dart:io' show File;
 import 'package:flutter/material.dart';
 import '../models/update_info.dart';
 import '../services/update_service.dart';
 
-class UpdateDialog extends StatelessWidget {
+class UpdateDialog extends StatefulWidget {
   final AppUpdateInfo updateInfo;
 
   const UpdateDialog({super.key, required this.updateInfo});
@@ -16,9 +17,120 @@ class UpdateDialog extends StatelessWidget {
   }
 
   @override
+  State<UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<UpdateDialog> {
+  bool _isDownloading = false;
+  bool _isInstalling = false;
+  bool _cancelled = false;
+  int _receivedBytes = 0;
+  int _totalBytes = 0;
+  File? _downloadedFile;
+  String? _statusMessage;
+  String? _errorMessage;
+
+  Future<void> _startInAppUpdate() async {
+    if (!UpdateService.supportsInAppInstall) {
+      await UpdateService.launchDownload(widget.updateInfo.downloadUrl);
+      if (mounted && !widget.updateInfo.isForceUpdate) {
+        Navigator.pop(context);
+      }
+      return;
+    }
+
+    if (_downloadedFile != null && await _downloadedFile!.exists()) {
+      await _installFile(_downloadedFile!);
+      return;
+    }
+
+    setState(() {
+      _isDownloading = true;
+      _cancelled = false;
+      _receivedBytes = 0;
+      _totalBytes = 0;
+      _errorMessage = null;
+      _statusMessage = 'Starting download...';
+    });
+
+    try {
+      final file = await UpdateService.downloadUpdate(
+        updateInfo: widget.updateInfo,
+        onProgress: (received, total) {
+          if (!mounted) return;
+          setState(() {
+            _receivedBytes = received;
+            _totalBytes = total;
+            _statusMessage = total > 0
+                ? 'Downloading... ${_formatMb(received)} / ${_formatMb(total)} MB (${((received / total) * 100).toStringAsFixed(0)}%)'
+                : 'Downloading... ${_formatMb(received)} MB';
+          });
+        },
+        isCancelled: () => _cancelled,
+      );
+
+      if (!mounted) return;
+      _downloadedFile = file;
+      setState(() {
+        _isDownloading = false;
+      });
+      await _installFile(file);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isDownloading = false;
+        _isInstalling = false;
+        _statusMessage = null;
+        _errorMessage = _cancelled
+            ? 'Download cancelled.'
+            : 'Update failed: ${e.toString().replaceFirst('Exception: ', '')}';
+      });
+    }
+  }
+
+  Future<void> _installFile(File file) async {
+    setState(() {
+      _isInstalling = true;
+      _errorMessage = null;
+      _statusMessage = 'Launching installer...';
+    });
+
+    try {
+      final result = await UpdateService.installDownloadedUpdate(file.path);
+      if (!mounted) return;
+
+      if (result == 'permission_required') {
+        setState(() {
+          _isInstalling = false;
+          _statusMessage =
+              'Enable "Install unknown apps" for Aura Music, then tap Install Update.';
+        });
+        return;
+      }
+
+      setState(() {
+        _isInstalling = false;
+        _statusMessage = 'Installer opened.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isInstalling = false;
+        _statusMessage = null;
+        _errorMessage = 'Could not start installer: $e';
+      });
+    }
+  }
+
+  String _formatMb(int bytes) => (bytes / (1024 * 1024)).toStringAsFixed(1);
+
+  @override
   Widget build(BuildContext context) {
+    final updateInfo = widget.updateInfo;
+    final canDismiss = !updateInfo.isForceUpdate && !_isDownloading;
+
     return PopScope(
-      canPop: !updateInfo.isForceUpdate,
+      canPop: canDismiss,
       child: Dialog(
         backgroundColor: const Color(0xFF161B26),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -141,28 +253,80 @@ class UpdateDialog extends StatelessWidget {
               ),
               const SizedBox(height: 20),
 
-              // Action Buttons
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              // Action Buttons / Progress
+              if (_isDownloading || _isInstalling) ...[
+                LinearProgressIndicator(
+                  value: _isDownloading && _totalBytes > 0
+                      ? _receivedBytes / _totalBytes
+                      : null,
+                  backgroundColor: const Color(0xFF0B0E14),
+                  color: const Color(0xFF10B981),
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(4),
                 ),
-                icon: const Icon(Icons.download_rounded, size: 20),
-                label: const Text(
-                  'Update Now',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                const SizedBox(height: 10),
+                if (_statusMessage != null)
+                  Text(
+                    _statusMessage!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                if (_isDownloading && !updateInfo.isForceUpdate) ...[
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: () {
+                      setState(() => _cancelled = true);
+                    },
+                    child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+                  ),
+                ],
+              ] else ...[
+                if (_statusMessage != null) ...[
+                  Text(
+                    _statusMessage!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Color(0xFF10B981), fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_errorMessage != null) ...[
+                  Text(
+                    _errorMessage!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF10B981),
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: Icon(
+                    _downloadedFile != null ? Icons.install_mobile_rounded : Icons.download_rounded,
+                    size: 20,
+                  ),
+                  label: Text(
+                    _downloadedFile != null ? 'Install Update' : 'Update Now',
+                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  onPressed: _startInAppUpdate,
                 ),
-                onPressed: () {
-                  UpdateService.launchDownload(updateInfo.downloadUrl);
-                  if (!updateInfo.isForceUpdate) {
-                    Navigator.pop(context);
-                  }
-                },
-              ),
+                if (_errorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    onPressed: () => UpdateService.launchDownload(updateInfo.downloadUrl),
+                    child: const Text(
+                      'Download in Browser instead',
+                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ],
 
-              if (!updateInfo.isForceUpdate) ...[
+              if (!updateInfo.isForceUpdate && !_isDownloading && !_isInstalling) ...[
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,

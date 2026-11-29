@@ -1,9 +1,9 @@
 {
-  "version": "1.2.4",
-  "build_number": 7,
+  "version": "1.2.5",
+  "build_number": 8,
   "release_date": "2026-11-29",
-  "changelog": "- Added Windows desktop support (media keys, CLI auramusic:// links, Windows update resolver)\n- Fixed bottom clearance behind player layout & added swipe-to-skip gestures\n- Added cache-busting & GitHub Releases API fallback for in-app updates",
-  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk",
-  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64-setup.exe",
+  "changelog": "- In-app update downloader & direct installer for Android and Windows\n- Fixed Android Bluetooth media controls (AUDIOFOCUS_GAIN)\n- Added Release Radar (new singles & albums) on Home screen",
+  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.5/AuraMusic-v1.2.5.apk",
+  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.5/AuraMusic-v1.2.5-windows-x64-setup.exe",
   "force_update": false
 }

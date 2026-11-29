@@ -8,6 +8,7 @@ import '../providers/music_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/update_dialog.dart';
+import '../services/saavn_service.dart';
 import '../services/update_service.dart';
 import '../models/genre.dart';
 import '../widgets/genre_card.dart';
@@ -23,6 +24,9 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   AppUpdateInfo? _availableUpdate;
+  List<NewReleaseItem> _newReleases = [];
+  bool _loadingReleases = true;
+  bool _openingRelease = false;
 
   @override
   void initState() {
@@ -31,8 +35,71 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) {
         context.read<MusicProvider>().refreshPlaylists();
         _checkUpdateSilently();
+        _loadNewReleases();
       }
     });
+  }
+
+  Future<void> _loadNewReleases() async {
+    try {
+      final quality = context.read<MusicProvider>().audioQuality;
+      final items = await SaavnService.fetchNewReleases(quality: quality);
+      if (mounted) {
+        setState(() {
+          _newReleases = items;
+          _loadingReleases = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _loadingReleases = false);
+      }
+    }
+  }
+
+  Future<void> _openOrPlayRelease(NewReleaseItem item, {bool playImmediately = false}) async {
+    final provider = context.read<MusicProvider>();
+    if (item.song != null) {
+      final releaseSongs = _newReleases
+          .where((r) => r.song != null)
+          .map((r) => r.song!)
+          .toList();
+      final idx = releaseSongs.indexWhere((s) => s.id == item.song!.id);
+      await provider.playSong(
+        item.song!,
+        queue: releaseSongs.isNotEmpty ? releaseSongs : [item.song!],
+        index: idx >= 0 ? idx : 0,
+      );
+      return;
+    }
+
+    if (item.permaUrl.isEmpty || _openingRelease) return;
+    setState(() => _openingRelease = true);
+    try {
+      final playlist = await SaavnService.fetchPlaylistOrAlbum(
+        item.permaUrl,
+        quality: provider.audioQuality,
+      );
+      if (!mounted) return;
+      if (playlist != null && playlist.tracks.isNotEmpty) {
+        if (playImmediately) {
+          await provider.playSong(playlist.tracks.first, queue: playlist.tracks, index: 0);
+        } else {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PlaylistDetailScreen(playlist: playlist),
+            ),
+          );
+        }
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load release tracks.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _openingRelease = false);
+    }
   }
 
   Future<void> _checkUpdateSilently() async {
@@ -384,6 +451,198 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
+
+            // Release Radar / New Releases Section
+            if (_loadingReleases || _newReleases.isNotEmpty) ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.radar_rounded, color: Color(0xFF10B981), size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            'Release Radar',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_openingRelease)
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF10B981)),
+                        )
+                      else
+                        const Text(
+                          'Fresh drops',
+                          style: TextStyle(color: Colors.white38, fontSize: 12),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 194,
+                  child: _loadingReleases
+                      ? ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: 5,
+                          itemBuilder: (_, __) => Container(
+                            width: 140,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 140,
+                                  height: 140,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF161B26),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Container(
+                                  width: 100,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF161B26),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
+                      : ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: _newReleases.length,
+                          itemBuilder: (context, index) {
+                            final item = _newReleases[index];
+                            final badgeText = item.type == 'song'
+                                ? 'SINGLE'
+                                : item.type == 'album'
+                                    ? 'ALBUM'
+                                    : 'RADAR';
+                            return GestureDetector(
+                              onTap: () => _openOrPlayRelease(item),
+                              child: Container(
+                                width: 140,
+                                margin: const EdgeInsets.symmetric(horizontal: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Stack(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(14),
+                                          child: item.image.isNotEmpty
+                                              ? CachedNetworkImage(
+                                                  imageUrl: item.image,
+                                                  width: 140,
+                                                  height: 140,
+                                                  fit: BoxFit.cover,
+                                                  placeholder: (_, __) => Container(
+                                                    width: 140,
+                                                    height: 140,
+                                                    color: Colors.white12,
+                                                    child: const Icon(Icons.music_note, color: Colors.white30),
+                                                  ),
+                                                  errorWidget: (_, __, ___) => Container(
+                                                    width: 140,
+                                                    height: 140,
+                                                    color: const Color(0xFF161B26),
+                                                    child: const Icon(Icons.album_rounded, color: Color(0xFF10B981), size: 44),
+                                                  ),
+                                                )
+                                              : Container(
+                                                  width: 140,
+                                                  height: 140,
+                                                  color: const Color(0xFF161B26),
+                                                  child: const Icon(Icons.album_rounded, color: Color(0xFF10B981), size: 44),
+                                                ),
+                                        ),
+                                        Positioned(
+                                          left: 8,
+                                          top: 8,
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                            decoration: BoxDecoration(
+                                              color: Colors.black.withValues(alpha: 0.72),
+                                              borderRadius: BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              badgeText,
+                                              style: const TextStyle(
+                                                color: Color(0xFF10B981),
+                                                fontSize: 9,
+                                                fontWeight: FontWeight.bold,
+                                                letterSpacing: 0.6,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        Positioned(
+                                          right: 8,
+                                          bottom: 8,
+                                          child: GestureDetector(
+                                            onTap: () => _openOrPlayRelease(item, playImmediately: true),
+                                            child: Container(
+                                              padding: const EdgeInsets.all(7),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFF10B981),
+                                                shape: BoxShape.circle,
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black.withValues(alpha: 0.5),
+                                                    blurRadius: 8,
+                                                    offset: const Offset(0, 2),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 20),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    Text(
+                                      item.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ),
+            ],
 
             // Featured Playlists Grid / Horizontal list
             SliverToBoxAdapter(
