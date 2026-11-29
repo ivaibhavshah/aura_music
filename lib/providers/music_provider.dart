@@ -61,11 +61,13 @@ class MusicProvider with ChangeNotifier {
 
   void _initAudioHandler() {
     if (_audioHandler == null) return;
-    _audioHandler.onPlay = () async => await togglePlayPause();
-    _audioHandler.onPause = () async => await togglePlayPause();
+    _audioHandler.onPlay = () => play();
+    _audioHandler.onPause = () => pause();
+    _audioHandler.onPlayPause = () => togglePlayPause();
+    _audioHandler.onStop = () => stop();
     _audioHandler.onNext = () => next();
-    _audioHandler.onPrevious = () => previous();
-    _audioHandler.onSeek = (pos) async => await seek(pos);
+    _audioHandler.onPrevious = () async => previous();
+    _audioHandler.onSeek = (pos) => seek(pos);
     _audioHandler.getPlaylists = () => _playlists;
     _audioHandler.onPlayMediaId = (id) async {
       for (final pl in _playlists) {
@@ -375,15 +377,36 @@ class MusicProvider with ChangeNotifier {
     }
   }
 
+  Future<void> play() async {
+    if (_currentSong == null || _isPlaying) return;
+    await _player.resume();
+    _isPlaying = true;
+    _syncNotification();
+    notifyListeners();
+  }
+
+  Future<void> pause() async {
+    if (!_isPlaying) return;
+    await _player.pause();
+    _isPlaying = false;
+    _syncNotification();
+    notifyListeners();
+  }
+
+  Future<void> stop() async {
+    await _player.stop();
+    _isPlaying = false;
+    _position = Duration.zero;
+    _syncNotification();
+    notifyListeners();
+  }
+
   Future<void> togglePlayPause() async {
     if (_isPlaying) {
-      await _player.pause();
+      await pause();
     } else {
-      if (_currentSong != null) {
-        await _player.resume();
-      }
+      await play();
     }
-    _syncNotification();
   }
 
   Future<void> seek(Duration position) async {

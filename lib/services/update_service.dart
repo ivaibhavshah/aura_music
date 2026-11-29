@@ -17,7 +17,7 @@ class UpdateService {
   ///   "apk_url": "https://github.com/your-username/aura-music/releases/latest/download/app-release.apk",
   ///   "force_update": false
   /// }
-  static String manifestUrl = 'https://raw.githubusercontent.com/aura-music/aura-music/main/version.json';
+  static String manifestUrl = 'https://raw.githubusercontent.com/ivaibhavshah/aura_music/main/version.json';
 
   static const String _keySkippedVersion = 'aura_skipped_version';
 

@@ -4,15 +4,30 @@ import '../models/song.dart';
 import '../models/playlist.dart';
 
 class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
+  static const Set<MediaAction> _defaultSystemActions = {
+    MediaAction.play,
+    MediaAction.pause,
+    MediaAction.playPause,
+    MediaAction.stop,
+    MediaAction.skipToNext,
+    MediaAction.skipToPrevious,
+    MediaAction.seek,
+    MediaAction.seekForward,
+    MediaAction.seekBackward,
+  };
+
   // Callbacks hooked to MusicProvider
   Future<void> Function()? onPlay;
   Future<void> Function()? onPause;
+  Future<void> Function()? onPlayPause;
   Future<void> Function()? onStop;
-  void Function()? onNext;
-  void Function()? onPrevious;
+  Future<void> Function()? onNext;
+  Future<void> Function()? onPrevious;
   Future<void> Function(Duration)? onSeek;
   Future<void> Function(String mediaId)? onPlayMediaId;
   List<Playlist> Function()? getPlaylists;
+
+  String? _lastMediaKey;
 
   AuraAudioHandler() {
     _initInitialState();
@@ -26,14 +41,11 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
+        systemActions: _defaultSystemActions,
         androidCompactActionIndices: const [0, 1, 2],
         processingState: AudioProcessingState.idle,
         playing: false,
+        speed: 0.0,
         updatePosition: Duration.zero,
       ),
     );
@@ -46,27 +58,34 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     required Duration position,
     required Duration duration,
   }) {
-    // 1. Update MediaItem (Title, Artist, Album, Cover Art)
-    Uri? artUri;
-    if (song.image.isNotEmpty) {
-      try {
-        artUri = Uri.parse(song.image);
-      } catch (_) {}
-    }
+    final resolvedDuration =
+        duration.inSeconds > 0 ? duration : Duration(seconds: song.duration);
+    final mediaKey =
+        '${song.id}|${song.title}|${song.artist}|${resolvedDuration.inSeconds}|${song.image}';
 
-    mediaItem.add(
-      MediaItem(
-        id: song.id.isNotEmpty ? song.id : song.title,
-        album: song.album.isNotEmpty ? song.album : 'Aura Music',
-        title: song.title,
-        artist: song.artist,
-        duration: duration.inSeconds > 0 ? duration : Duration(seconds: song.duration),
-        artUri: artUri,
-        displayTitle: song.title,
-        displaySubtitle: song.artist,
-        displayDescription: song.album,
-      ),
-    );
+    if (_lastMediaKey != mediaKey) {
+      _lastMediaKey = mediaKey;
+      Uri? artUri;
+      if (song.image.isNotEmpty) {
+        try {
+          artUri = Uri.parse(song.image);
+        } catch (_) {}
+      }
+
+      mediaItem.add(
+        MediaItem(
+          id: song.id.isNotEmpty ? song.id : song.title,
+          album: song.album.isNotEmpty ? song.album : 'Aura Music',
+          title: song.title,
+          artist: song.artist,
+          duration: resolvedDuration,
+          artUri: artUri,
+          displayTitle: song.title,
+          displaySubtitle: song.artist,
+          displayDescription: song.album,
+        ),
+      );
+    }
 
     // 2. Update Playback State (Controls, Seek position, Playing status)
     playbackState.add(
@@ -76,14 +95,11 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           isPlaying ? MediaControl.pause : MediaControl.play,
           MediaControl.skipToNext,
         ],
-        systemActions: const {
-          MediaAction.seek,
-          MediaAction.seekForward,
-          MediaAction.seekBackward,
-        },
+        systemActions: _defaultSystemActions,
         androidCompactActionIndices: const [0, 1, 2],
         processingState: AudioProcessingState.ready,
         playing: isPlaying,
+        speed: isPlaying ? 1.0 : 0.0,
         updatePosition: position,
       ),
     );
@@ -126,17 +142,55 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
+  Future<void> click([MediaButton button = MediaButton.media]) async {
+    switch (button) {
+      case MediaButton.media:
+        if (onPlayPause != null) {
+          await onPlayPause!();
+        } else {
+          await super.click(button);
+        }
+        break;
+      case MediaButton.next:
+        await skipToNext();
+        break;
+      case MediaButton.previous:
+        await skipToPrevious();
+        break;
+    }
+  }
+
+  @override
   Future<void> skipToNext() async {
     if (onNext != null) {
-      onNext!();
+      await onNext!();
     }
   }
 
   @override
   Future<void> skipToPrevious() async {
     if (onPrevious != null) {
-      onPrevious!();
+      await onPrevious!();
     }
+  }
+
+  @override
+  Future<void> fastForward() async {
+    final maxDur = mediaItem.value?.duration;
+    var target = playbackState.value.position + const Duration(seconds: 10);
+    if (maxDur != null && maxDur > Duration.zero && target > maxDur) {
+      target = maxDur;
+    }
+    await seek(target);
+  }
+
+  @override
+  Future<void> rewind() async {
+    var target = playbackState.value.position - const Duration(seconds: 10);
+    if (target < Duration.zero) {
+      target = Duration.zero;
+    }
+    await seek(target);
   }
 
   // --- Android Auto MediaBrowserService implementation ---
