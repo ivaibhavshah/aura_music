@@ -1,4 +1,4 @@
-name: Release APK
+name: Release Builds
 
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  build-and-release:
+  build-android:
     runs-on: ubuntu-latest
 
     steps:
@@ -38,13 +38,66 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Rename APK with tag
-        run: cp build/app/outputs/flutter-apk/app-release.apk "AuraMusic-${GITHUB_REF_NAME}.apk"
+      - name: Prepare APK artifacts
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/AuraMusic-${GITHUB_REF_NAME}.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/app-release.apk"
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-release
+          path: dist/*
+
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $tagZip = "dist/AuraMusic-$($env:GITHUB_REF_NAME)-windows-x64.zip"
+          $latestZip = "dist/AuraMusic-windows-x64.zip"
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath $tagZip -Force
+          Copy-Item $tagZip $latestZip -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: dist/*
+
+  publish-release:
+    needs: [build-android, build-windows]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            AuraMusic-${{ github.ref_name }}.apk
-            build/app/outputs/flutter-apk/app-release.apk
+          files: release-files/*
           generate_release_notes: true
