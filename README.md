@@ -4,6 +4,27 @@ Aura Music is a high-performance cross-platform music streaming player built wit
 
 ---
 
+## 📦 Releases & Downloads
+
+[![Latest Release](https://img.shields.io/github/v/release/ivaibhavshah/aura_music?style=flat-square)](https://github.com/ivaibhavshah/aura_music/releases/latest)
+
+Download the latest builds from the [GitHub Releases](https://github.com/ivaibhavshah/aura_music/releases) page:
+
+| Platform | Artifact | Direct Download |
+| :--- | :--- | :--- |
+| **Android** | Release APK | [app-release.apk](https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk) |
+| **Windows (x64)** | Installer (`.exe`) | [AuraMusic-windows-x64-setup.exe](https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64-setup.exe) |
+| **Windows (x64)** | Portable (`.zip`) | [AuraMusic-windows-x64.zip](https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64.zip) |
+
+### Release History
+- **[v1.2.4](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.4)** *(2026-11-29)* — Added Windows desktop support (media keys, CLI `auramusic://` links, Windows update resolver), fixed bottom clearance behind player layout & added swipe-to-skip gestures, and added cache-busting & GitHub Releases API fallback for in-app updates.
+- **[v1.2.3](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.3)** *(2026-11-29)* — Added cache-busting and GitHub Releases API fallback in `UpdateService`.
+- **[v1.2.2](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.2)** *(2026-11-29)* — Prevented `audioplayers` from stealing audio focus from `MediaSession`.
+- **[v1.2.1](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.1)** *(2026-11-29)* — Configured `UpdateService` manifest URL, Android HTTPS query, and automated release APK workflow.
+- **[v1.2.0](https://github.com/ivaibhavshah/aura_music/releases/tag/v1.2.0)** *(2026-11-27)* — Added offline downloads, YouTube/JioSaavn playlists, `auramusic://` sharing links, and app icon.
+
+---
+
 ## 🚀 Key Features
 
 - **320kbps CD-Quality Audio Streaming**: Direct high-bitrate AAC CDN streaming from JioSaavn with pure Dart DES-ECB PKCS7 decryption.
