@@ -1,8 +1,8 @@
 {
-  "version": "1.2.3",
-  "build_number": 6,
+  "version": "1.2.4",
+  "build_number": 7,
   "release_date": "2026-11-29",
-  "changelog": "- Added cache-busting & GitHub Releases API fallback for in-app updates\n- Fixed smartwatch / Bluetooth remote controls (audio focus & persistent MediaSession)",
+  "changelog": "- Added Windows desktop support (media keys, CLI auramusic:// links, Windows update resolver)\n- Fixed bottom clearance behind player layout & added swipe-to-skip gestures\n- Added cache-busting & GitHub Releases API fallback for in-app updates",
   "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk",
   "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64.zip",
   "force_update": false
