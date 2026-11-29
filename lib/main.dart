@@ -40,8 +40,8 @@ void main() async {
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.auramusic.aura_music.channel.audio',
           androidNotificationChannelName: 'Aura Music Playback',
-          androidNotificationOngoing: true,
-          androidStopForegroundOnPause: true,
+          androidNotificationOngoing: false,
+          androidStopForegroundOnPause: false,
           androidShowNotificationBadge: true,
           androidNotificationIcon: 'mipmap/ic_launcher',
         ),

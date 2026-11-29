@@ -1,8 +1,8 @@
 {
-  "version": "1.2.1",
-  "build_number": 4,
+  "version": "1.2.2",
+  "build_number": 5,
   "release_date": "2026-11-29",
-  "changelog": "- Verified in-app OTA update flow\n- Added offline downloads, YouTube/JioSaavn playlists & auramusic:// share links\n- Fixed song list deduplication & autoplay vibe matching",
+  "changelog": "- Fixed smartwatch / Bluetooth remote controls (audio focus & persistent MediaSession)\n- Verified in-app OTA update flow\n- Added offline downloads, YouTube/JioSaavn playlists & auramusic:// share links",
   "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk",
   "force_update": false
 }
