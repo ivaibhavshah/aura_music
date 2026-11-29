@@ -1,8 +1,9 @@
 {
-  "version": "1.2.2",
-  "build_number": 5,
+  "version": "1.2.3",
+  "build_number": 6,
   "release_date": "2026-11-29",
-  "changelog": "- Fixed smartwatch / Bluetooth remote controls (audio focus & persistent MediaSession)\n- Verified in-app OTA update flow\n- Added offline downloads, YouTube/JioSaavn playlists & auramusic:// share links",
+  "changelog": "- Added cache-busting & GitHub Releases API fallback for in-app updates\n- Fixed smartwatch / Bluetooth remote controls (audio focus & persistent MediaSession)",
   "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/app-release.apk",
+  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/latest/download/AuraMusic-windows-x64.zip",
   "force_update": false
 }
