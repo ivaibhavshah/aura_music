@@ -156,17 +156,30 @@ class UpdateService {
     if (directUrl.isNotEmpty) return directUrl;
 
     if (data['assets'] is List) {
-      final preferredExt = isWindows ? '.zip' : '.apk';
-      final preferredName = isWindows ? 'windows-x64.zip' : 'app-release.apk';
-      String? fallbackAsset;
-      for (final asset in (data['assets'] as List)) {
-        if (asset is Map && asset['browser_download_url'] is String) {
-          final url = asset['browser_download_url'] as String;
-          if (url.endsWith(preferredName)) return url;
-          if (url.endsWith(preferredExt)) fallbackAsset ??= url;
+      if (isWindows) {
+        String? fallbackExe;
+        String? fallbackZip;
+        for (final asset in (data['assets'] as List)) {
+          if (asset is Map && asset['browser_download_url'] is String) {
+            final url = asset['browser_download_url'] as String;
+            if (url.endsWith('windows-x64-setup.exe')) return url;
+            if (url.endsWith('.exe')) fallbackExe ??= url;
+            if (url.endsWith('windows-x64.zip')) fallbackZip ??= url;
+          }
         }
+        if (fallbackExe != null) return fallbackExe;
+        if (fallbackZip != null) return fallbackZip;
+      } else {
+        String? fallbackApk;
+        for (final asset in (data['assets'] as List)) {
+          if (asset is Map && asset['browser_download_url'] is String) {
+            final url = asset['browser_download_url'] as String;
+            if (url.endsWith('app-release.apk')) return url;
+            if (url.endsWith('.apk')) fallbackApk ??= url;
+          }
+        }
+        if (fallbackApk != null) return fallbackApk;
       }
-      if (fallbackAsset != null) return fallbackAsset;
     }
 
     return (data['html_url'] ?? '').toString();
