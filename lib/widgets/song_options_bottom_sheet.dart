@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/song.dart';
 import '../providers/music_provider.dart';
+import '../services/aura_link_service.dart';
 import 'create_playlist_dialog.dart';
 
 class SongOptionsBottomSheet extends StatefulWidget {
@@ -301,7 +302,7 @@ class _SongOptionsBottomSheetState extends State<SongOptionsBottomSheet> {
               onTap: () {
                 Navigator.pop(context);
                 Share.share(
-                  '🎵 Listening to "${widget.song.title}" by ${widget.song.artist} on Aura Music!\nhttps://www.jiosaavn.com/search/${Uri.encodeComponent("${widget.song.title} ${widget.song.artist}")}',
+                  AuraLinkService.formatSongShareText(widget.song),
                   subject: widget.song.title,
                 );
               },

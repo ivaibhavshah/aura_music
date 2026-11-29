@@ -122,9 +122,9 @@ class MusicProvider with ChangeNotifier {
 
   Future<void> _init() async {
     _playlists = await StorageService.loadPlaylists();
-    _likedSongs = await StorageService.loadLikedSongs();
-    _recentSongs = await StorageService.loadRecentSongs();
-    _downloadedSongs = await StorageService.loadDownloadedSongs();
+    _likedSongs = Song.deduplicate(await StorageService.loadLikedSongs());
+    _recentSongs = Song.deduplicate(await StorageService.loadRecentSongs());
+    _downloadedSongs = Song.deduplicate(await StorageService.loadDownloadedSongs());
     _audioQuality = await StorageService.loadAudioQuality();
     final prefs = await SharedPreferences.getInstance();
     _lyricsLanguage = prefs.getString('aura_lyrics_lang') ?? 'original';
@@ -302,14 +302,11 @@ class MusicProvider with ChangeNotifier {
     _isFetchingAutoplay = true;
 
     try {
-      final cleanArtist = seedSong.artist.split(RegExp(r'[,&-]|ft\.|feat\.'))[0].trim();
-      final query = cleanArtist.isNotEmpty ? '$cleanArtist songs' : seedSong.title;
-      final results = await SaavnService.search(query, quality: _audioQuality);
+      final results = await SaavnService.getRecommendations(seedSong, quality: _audioQuality);
 
       final newTracks = results.where((item) {
-        final sameTitle = item.title.toLowerCase().trim() == seedSong.title.toLowerCase().trim();
-        final alreadyInQueue = _queue.any((q) => q.title.toLowerCase().trim() == item.title.toLowerCase().trim());
-        return !sameTitle && !alreadyInQueue;
+        final alreadyInQueue = _queue.any((q) => Song.isSameTrack(q, item));
+        return !alreadyInQueue;
       }).toList();
 
       if (newTracks.isNotEmpty) {
@@ -480,7 +477,7 @@ class MusicProvider with ChangeNotifier {
   }
 
   void toggleLike(Song song) {
-    final idx = _likedSongs.indexWhere((s) => s.title == song.title && s.artist == song.artist);
+    final idx = _likedSongs.indexWhere((s) => Song.isSameTrack(s, song));
     if (idx >= 0) {
       _likedSongs.removeAt(idx);
     } else {
@@ -491,7 +488,7 @@ class MusicProvider with ChangeNotifier {
   }
 
   void _addToRecent(Song song) {
-    _recentSongs.removeWhere((s) => s.title == song.title && s.artist == song.artist);
+    _recentSongs.removeWhere((s) => Song.isSameTrack(s, song));
     _recentSongs.insert(0, song);
     if (_recentSongs.length > 30) {
       _recentSongs = _recentSongs.sublist(0, 30);
@@ -546,7 +543,7 @@ class MusicProvider with ChangeNotifier {
     if (idx == -1) return false;
 
     final target = _playlists[idx];
-    if (target.tracks.any((t) => t.id == song.id)) {
+    if (target.tracks.any((t) => Song.isSameTrack(t, song))) {
       return false; // Already in playlist
     }
 
@@ -606,6 +603,13 @@ class MusicProvider with ChangeNotifier {
       return true;
     }
     return false;
+  }
+
+  /// Imports a shared Aura Music playlist link
+  Future<void> importAuraPlaylist(Playlist playlist) async {
+    _playlists.insert(0, playlist);
+    await StorageService.savePlaylists(_playlists);
+    notifyListeners();
   }
 
   /// Downloads a song to device storage for offline playback

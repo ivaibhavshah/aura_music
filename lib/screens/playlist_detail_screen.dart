@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 import '../models/playlist.dart';
 import '../providers/music_provider.dart';
+import '../services/aura_link_service.dart';
 import '../widgets/song_tile.dart';
 import '../widgets/mini_player.dart';
 
@@ -52,15 +53,7 @@ class PlaylistDetailScreen extends StatelessWidget {
       );
       return;
     }
-    final buffer = StringBuffer();
-    buffer.writeln('🎵 Aura Music Playlist: ${pl.name}');
-    buffer.writeln('Total Tracks: ${pl.tracks.length}\n');
-    for (int i = 0; i < pl.tracks.length; i++) {
-      final t = pl.tracks[i];
-      buffer.writeln('${i + 1}. ${t.title} - ${t.artist}');
-    }
-    buffer.writeln('\nImport into Aura Music with 1 tap!');
-    Share.share(buffer.toString(), subject: pl.name);
+    Share.share(AuraLinkService.formatPlaylistShareText(pl), subject: pl.name);
   }
 
   @override

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_provider.dart';
+import '../services/aura_link_service.dart';
 
 class ImportPlaylistDialog extends StatefulWidget {
   const ImportPlaylistDialog({super.key});
@@ -37,12 +38,46 @@ class _ImportPlaylistDialogState extends State<ImportPlaylistDialog> with Single
     super.dispose();
   }
 
+  Future<bool> _tryHandleAuraLink(String input) async {
+    final parsed = AuraLinkService.parse(input);
+    if (parsed == null) return false;
+
+    final provider = context.read<MusicProvider>();
+    if (parsed is AuraPlaylistLink) {
+      await provider.importAuraPlaylist(parsed.playlist);
+      if (mounted) {
+        Navigator.pop(context, true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Imported Aura Music playlist: ${parsed.playlist.name}'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+      return true;
+    } else if (parsed is AuraSongLink) {
+      await provider.playSong(parsed.song);
+      if (mounted) {
+        Navigator.pop(context, true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Playing shared song: ${parsed.song.title}'),
+            backgroundColor: const Color(0xFF10B981),
+          ),
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _handleYouTubeImport() async {
     final url = _ytUrlController.text.trim();
     if (url.isEmpty) {
       setState(() => _errorMessage = 'Please enter a YouTube or YouTube Music playlist URL');
       return;
     }
+    if (await _tryHandleAuraLink(url) || !mounted) return;
 
     setState(() {
       _isLoading = true;
@@ -74,6 +109,7 @@ class _ImportPlaylistDialogState extends State<ImportPlaylistDialog> with Single
       setState(() => _errorMessage = 'Please enter a JioSaavn playlist/album URL or token');
       return;
     }
+    if (await _tryHandleAuraLink(url) || !mounted) return;
 
     setState(() {
       _isLoading = true;
@@ -105,6 +141,7 @@ class _ImportPlaylistDialogState extends State<ImportPlaylistDialog> with Single
       setState(() => _errorMessage = 'Please enter a Spotify playlist or album URL');
       return;
     }
+    if (await _tryHandleAuraLink(url) || !mounted) return;
 
     setState(() {
       _isLoading = true;

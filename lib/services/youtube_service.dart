@@ -169,7 +169,7 @@ class YouTubeService {
         id: 'yt_${DateTime.now().millisecondsSinceEpoch}',
         name: playlistTitle,
         cover: cover,
-        tracks: tracks,
+        tracks: Song.deduplicate(tracks),
       );
     } catch (e) {
       debugPrint('YouTube fetch playlist error: $e');

@@ -77,4 +77,74 @@ class Song {
     final seconds = duration % 60;
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
+
+  static final RegExp _fromTagRegex = RegExp(
+    r'\s*[\(\[]\s*from\s+["\x27].*?["\x27]\s*[\)\]]|\s*-\s*from\s+["\x27].*?["\x27]',
+    caseSensitive: false,
+  );
+  static final RegExp _featTagRegex = RegExp(
+    r'\s*[\(\[]\s*(feat\.|ft\.|featuring)\s+.*?[\)\]]',
+    caseSensitive: false,
+  );
+  static final RegExp _artistSplitRegex = RegExp(r'[,&]|feat\.|ft\.', caseSensitive: false);
+
+  /// Normalizes a song title for duplicate detection while keeping distinct
+  /// versions (e.g., Remix, Lofi, Acoustic, Live) separate.
+  static String normalizeTitle(String title) {
+    return title
+        .toLowerCase()
+        .replaceAll(_fromTagRegex, '')
+        .replaceAll(_featTagRegex, '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static Set<String> _artistTokens(String artist) {
+    return artist
+        .toLowerCase()
+        .split(_artistSplitRegex)
+        .map((a) => a.replaceAll(RegExp(r'\s+'), ' ').trim())
+        .where((a) => a.isNotEmpty && a != 'unknown artist' && a != 'various artists')
+        .toSet();
+  }
+
+  /// Returns true if [a] and [b] represent the same track.
+  static bool isSameTrack(Song a, Song b) {
+    if (a.id.isNotEmpty && a.id == b.id) return true;
+
+    final normA = normalizeTitle(a.title);
+    final normB = normalizeTitle(b.title);
+    if (normA.isEmpty || normA != normB) return false;
+
+    final artistsA = _artistTokens(a.artist);
+    final artistsB = _artistTokens(b.artist);
+    if (artistsA.isNotEmpty && artistsB.isNotEmpty) {
+      return artistsA.intersection(artistsB).isNotEmpty;
+    }
+
+    return a.duration == 0 || b.duration == 0 || (a.duration - b.duration).abs() <= 5;
+  }
+
+  /// Removes duplicate songs while preserving original order.
+  static List<Song> deduplicate(List<Song> songs) {
+    final result = <Song>[];
+    final seenIds = <String>{};
+    final byTitle = <String, List<Song>>{};
+
+    for (final song in songs) {
+      if (song.id.isNotEmpty && seenIds.contains(song.id)) continue;
+
+      final norm = normalizeTitle(song.title);
+      final candidates = byTitle[norm];
+      if (candidates != null && candidates.any((existing) => isSameTrack(existing, song))) {
+        continue;
+      }
+
+      result.add(song);
+      if (song.id.isNotEmpty) seenIds.add(song.id);
+      byTitle.putIfAbsent(norm, () => []).add(song);
+    }
+
+    return result;
+  }
 }

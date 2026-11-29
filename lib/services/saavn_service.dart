@@ -82,7 +82,7 @@ class SaavnService {
           streamUrl: streamUrl,
         ));
       }
-      return songs;
+      return Song.deduplicate(songs);
     } catch (e) {
       return [];
     }
@@ -192,10 +192,186 @@ class SaavnService {
           id: 'saavn_${DateTime.now().millisecondsSinceEpoch}',
           name: title,
           cover: cover,
-          tracks: tracks,
+          tracks: Song.deduplicate(tracks),
         );
       } catch (_) {}
     }
     return null;
   }
+
+  static final List<_VibeProfile> _vibeProfiles = [
+    _VibeProfile(
+      name: 'devotional',
+      keywords: [
+        'bhajan', 'aarti', 'arti', 'chalisa', 'mantra', 'stotra', 'stuti',
+        'kirtan', 'vandana', 'ashtakam', 'chetavani', 'rashmirathi', 'krishna',
+        'radha', 'govind', 'shiva', 'shiv', 'mahadev', 'bholenath', 'hanuman',
+        'ram', 'siyaram', 'ganesh', 'ganpati', 'durga', 'devi', 'gayatri',
+        'bhakti', 'devotional', 'dev vani', 'iskcon', 'shloka', 'narayan', 'hari',
+      ],
+      artistSuffix: 'bhajan',
+      fallbackQuery: 'hindi devotional bhajan',
+      subThemeQueries: {
+        'krishna': 'krishna bhajan hindi devotional',
+        'radha': 'radha krishna bhajan hindi',
+        'shiv': 'shiv bhajan mahadev hindi',
+        'mahadev': 'shiv bhajan mahadev hindi',
+        'bholenath': 'shiv bhajan mahadev hindi',
+        'hanuman': 'hanuman bhajan chalisa hindi',
+        'ram': 'ram bhajan hindi devotional',
+        'ganesh': 'ganesh bhajan aarti hindi',
+        'ganpati': 'ganesh bhajan aarti hindi',
+      },
+    ),
+    _VibeProfile(
+      name: 'classical',
+      keywords: [
+        'raga', 'raag', 'flute', 'bansuri', 'sitar', 'tabla', 'sarod',
+        'santoor', 'classical', 'instrumental', 'hindustani', 'carnatic',
+        'alaap', 'gat', 'pandit', 'ustad',
+      ],
+      artistSuffix: 'classical instrumental',
+      fallbackQuery: 'indian classical raga instrumental',
+    ),
+    _VibeProfile(
+      name: 'ghazal',
+      keywords: [
+        'ghazal', 'gazal', 'mehfil', 'jagjit', 'ghulam ali', 'pankaj udhas',
+        'mehdi hassan', 'nazm',
+      ],
+      artistSuffix: 'ghazal',
+      fallbackQuery: 'soulful hindi ghazals',
+    ),
+    _VibeProfile(
+      name: 'sufi',
+      keywords: [
+        'sufi', 'qawwali', 'nusrat', 'rahat', 'kailash kher', 'khwaja',
+        'kun faya', 'maula',
+      ],
+      artistSuffix: 'sufi',
+      fallbackQuery: 'soulful sufi qawwali hindi',
+    ),
+    _VibeProfile(
+      name: 'lofi',
+      keywords: [
+        'lofi', 'lo-fi', 'slowed', 'reverb', 'acoustic', 'unplugged',
+        'chill', 'piano', 'ambient',
+      ],
+      artistSuffix: 'lofi',
+      fallbackQuery: 'hindi lofi chill',
+    ),
+    _VibeProfile(
+      name: 'hiphop',
+      keywords: [
+        'rap', 'hip hop', 'hip-hop', 'cypher', 'diss', 'freestyle',
+        'kr\$na', 'seedhe maut', 'divine', 'emiway', 'raftaar', 'talha',
+        'young stunners', 'mc stan',
+      ],
+      artistSuffix: 'rap',
+      fallbackQuery: 'desi hip hop hindi rap',
+    ),
+    _VibeProfile(
+      name: 'punjabi',
+      keywords: [
+        'punjabi', 'bhangra', 'sidhu', 'moose wala', 'karan aujla',
+        'ap dhillon', 'shubh', 'diljit',
+      ],
+      artistSuffix: 'punjabi',
+      fallbackQuery: 'punjabi hits',
+    ),
+    _VibeProfile(
+      name: 'romantic',
+      keywords: [
+        'romantic', 'ishq', 'pyar', 'mohabbat', 'sad', 'dard', 'judai',
+        'tanhai', 'bewafa',
+      ],
+      artistSuffix: 'romantic',
+      fallbackQuery: 'hindi romantic melodies',
+    ),
+  ];
+
+  static bool _containsWord(String text, String keyword) {
+    return RegExp('(^|\\W)${RegExp.escape(keyword)}(\\W|\$)', caseSensitive: false).hasMatch(text);
+  }
+
+  /// Detects the musical vibe/mood of a song from its title, album, and artist.
+  static String? detectVibeName(Song song) => _detectVibe(song)?.name;
+
+  static _VibeProfile? _detectVibe(Song song) {
+    final text = '${song.title} ${song.album} ${song.artist}'.toLowerCase();
+    for (final profile in _vibeProfiles) {
+      if (profile.keywords.any((kw) => _containsWord(text, kw))) {
+        return profile;
+      }
+    }
+    return null;
+  }
+
+  static bool _isGenericArtist(String artist) {
+    final lower = artist.toLowerCase().trim();
+    return lower.isEmpty ||
+        lower == 'unknown artist' ||
+        lower == 'various artists' ||
+        lower == 'various' ||
+        lower == 'youtube';
+  }
+
+  /// Builds vibe-aware search queries for autoplay recommendations.
+  static List<String> buildRecommendationQueries(Song seedSong) {
+    final cleanArtist = seedSong.artist.split(RegExp(r'[,&-]|ft\.|feat\.', caseSensitive: false))[0].trim();
+    final hasArtist = !_isGenericArtist(cleanArtist);
+    final vibe = _detectVibe(seedSong);
+
+    if (vibe != null) {
+      final text = '${seedSong.title} ${seedSong.album} ${seedSong.artist}'.toLowerCase();
+      String vibeQuery = vibe.fallbackQuery;
+      for (final entry in vibe.subThemeQueries.entries) {
+        if (_containsWord(text, entry.key)) {
+          vibeQuery = entry.value;
+          break;
+        }
+      }
+      return [
+        if (hasArtist) '$cleanArtist ${vibe.artistSuffix}',
+        vibeQuery,
+      ];
+    }
+
+    if (hasArtist) {
+      return ['$cleanArtist songs'];
+    }
+    final cleanTitle = Song.normalizeTitle(seedSong.title);
+    return [cleanTitle.isNotEmpty ? cleanTitle : seedSong.title];
+  }
+
+  /// Fetches vibe-matched autoplay recommendations for [seedSong].
+  static Future<List<Song>> getRecommendations(Song seedSong, {String quality = '320'}) async {
+    final queries = buildRecommendationQueries(seedSong);
+    final batches = await Future.wait(
+      queries.map((q) => search(q, quality: quality)),
+    );
+    final combined = <Song>[];
+    for (final batch in batches) {
+      combined.addAll(batch);
+    }
+    return Song.deduplicate(combined)
+        .where((s) => !Song.isSameTrack(s, seedSong))
+        .toList();
+  }
+}
+
+class _VibeProfile {
+  final String name;
+  final List<String> keywords;
+  final String artistSuffix;
+  final String fallbackQuery;
+  final Map<String, String> subThemeQueries;
+
+  const _VibeProfile({
+    required this.name,
+    required this.keywords,
+    required this.artistSuffix,
+    required this.fallbackQuery,
+    this.subThemeQueries = const {},
+  });
 }

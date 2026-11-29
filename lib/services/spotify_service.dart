@@ -104,7 +104,7 @@ class SpotifyService {
         id: 'sp_$id',
         name: playlistName,
         cover: cover,
-        tracks: tracks,
+        tracks: Song.deduplicate(tracks),
         isSpotify: true,
       );
     } catch (e) {
@@ -151,7 +151,7 @@ class SpotifyService {
       id: 'txt_${DateTime.now().millisecondsSinceEpoch}',
       name: name,
       cover: '',
-      tracks: tracks,
+      tracks: Song.deduplicate(tracks),
       isSpotify: false,
     );
   }
