@@ -43,6 +43,9 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   static const String _likedId = 'aa_liked';
   static const String _downloadsId = 'aa_downloads';
 
+  static Uri _drawableUri(String name) =>
+      Uri.parse('android.resource://com.auramusic.aura_music/drawable/$name');
+
   static const Map<String, dynamic> _contentStyleExtras = {
     'android.media.browse.CONTENT_STYLE_SUPPORTED': true,
     'android.media.browse.CONTENT_STYLE_BROWSABLE_HINT': 2,
@@ -261,7 +264,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
       artist: t.artist,
       album: album,
       duration: Duration(seconds: t.duration),
-      artUri: _parseUri(t.image),
+      artUri: _parseUri(t.image) ?? _drawableUri('ic_aa_playlist'),
       playable: true,
       extras: groupTitle == null
           ? null
@@ -288,18 +291,20 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
 
     if (parentMediaId == AudioService.browsableRootId || parentMediaId == 'root') {
       return [
-        const MediaItem(
+        MediaItem(
           id: _rootHomeId,
           title: 'Home',
           artist: 'Jump back in & playlists',
           playable: false,
+          artUri: _drawableUri('ic_aa_home'),
           extras: _contentStyleExtras,
         ),
-        const MediaItem(
+        MediaItem(
           id: _rootLibraryId,
           title: 'Your Library',
           artist: 'Liked, downloads & playlists',
           playable: false,
+          artUri: _drawableUri('ic_aa_library'),
           extras: _contentStyleExtras,
         ),
         MediaItem(
@@ -307,6 +312,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: 'Up Next',
           artist: '${queueSongs.length} tracks in queue',
           playable: false,
+          artUri: _drawableUri('ic_aa_queue'),
           extras: _contentStyleExtras,
         ),
         MediaItem(
@@ -314,6 +320,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: 'Lyrics',
           artist: currentSong?.title ?? 'Current track lyrics',
           playable: false,
+          artUri: _drawableUri('ic_aa_lyrics'),
           extras: _contentStyleExtras,
         ),
       ];
@@ -335,7 +342,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: pl.name,
           artist: '${pl.tracks.length} tracks',
           playable: false,
-          artUri: _parseUri(pl.cover),
+          artUri: _parseUri(pl.cover) ?? _drawableUri('ic_aa_playlist'),
           extras: {
             ..._contentStyleExtras,
             'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT': 'Your Playlists',
@@ -352,7 +359,8 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: 'Liked Songs',
           artist: '${liked.length} tracks',
           playable: false,
-          artUri: liked.isNotEmpty ? _parseUri(liked.first.image) : null,
+          artUri: (liked.isNotEmpty ? _parseUri(liked.first.image) : null) ??
+              _drawableUri('ic_aa_liked'),
           extras: _contentStyleExtras,
         ),
         MediaItem(
@@ -360,7 +368,8 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: 'Downloads',
           artist: '${downloads.length} offline tracks',
           playable: false,
-          artUri: downloads.isNotEmpty ? _parseUri(downloads.first.image) : null,
+          artUri: (downloads.isNotEmpty ? _parseUri(downloads.first.image) : null) ??
+              _drawableUri('ic_aa_downloads'),
           extras: _contentStyleExtras,
         ),
       ];
@@ -370,7 +379,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: pl.name,
           artist: '${pl.tracks.length} tracks',
           playable: false,
-          artUri: _parseUri(pl.cover),
+          artUri: _parseUri(pl.cover) ?? _drawableUri('ic_aa_playlist'),
           extras: {
             ..._contentStyleExtras,
             'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT': 'Playlists',
@@ -404,13 +413,15 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     }
 
     if (parentMediaId == _rootLyricsId) {
+      final lyricsIcon = _drawableUri('ic_aa_lyrics');
       if (currentSong == null) {
-        return const [
+        return [
           MediaItem(
             id: 'lyric_empty',
             title: 'No song playing',
             artist: 'Play a song to view lyrics',
             playable: false,
+            artUri: lyricsIcon,
           ),
         ];
       }
@@ -423,6 +434,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
               title: synced[i].text,
               artist: _formatTimestamp(synced[i].time),
               playable: false,
+              artUri: lyricsIcon,
             ),
         ];
       }
@@ -440,6 +452,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
               title: plainLines[i],
               artist: currentSong.title,
               playable: false,
+              artUri: lyricsIcon,
             ),
         ];
       }
@@ -449,6 +462,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           title: 'No lyrics available',
           artist: '${currentSong.title} • ${currentSong.artist}',
           playable: false,
+          artUri: lyricsIcon,
         ),
       ];
     }
