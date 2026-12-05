@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import '../models/song.dart';
 import '../models/playlist.dart';
+import '../models/lyric_line.dart';
 
 class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   static const Set<MediaAction> _defaultSystemActions = {
@@ -25,7 +26,28 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> Function()? onPrevious;
   Future<void> Function(Duration)? onSeek;
   Future<void> Function(String mediaId)? onPlayMediaId;
+  Future<void> Function(int index)? onSkipToQueueItem;
   List<Playlist> Function()? getPlaylists;
+  List<Song> Function()? getLikedSongs;
+  List<Song> Function()? getRecentSongs;
+  List<Song> Function()? getDownloadedSongs;
+  List<Song> Function()? getQueueSongs;
+  Song? Function()? getCurrentSong;
+  List<LyricLine> Function()? getLyricsLines;
+  String? Function()? getPlainLyrics;
+
+  static const String _rootHomeId = 'aa_home';
+  static const String _rootLibraryId = 'aa_library';
+  static const String _rootQueueId = 'aa_queue';
+  static const String _rootLyricsId = 'aa_lyrics';
+  static const String _likedId = 'aa_liked';
+  static const String _downloadsId = 'aa_downloads';
+
+  static const Map<String, dynamic> _contentStyleExtras = {
+    'android.media.browse.CONTENT_STYLE_SUPPORTED': true,
+    'android.media.browse.CONTENT_STYLE_BROWSABLE_HINT': 2,
+    'android.media.browse.CONTENT_STYLE_PLAYABLE_HINT': 1,
+  };
 
   String? _lastMediaKey;
 
@@ -193,47 +215,250 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     await seek(target);
   }
 
+  @override
+  Future<void> skipToQueueItem(int index) async {
+    if (onSkipToQueueItem != null) {
+      await onSkipToQueueItem!(index);
+    }
+  }
+
+  void syncQueue(List<Song> songs) {
+    queue.add(
+      songs
+          .map(
+            (s) => MediaItem(
+              id: s.id.isNotEmpty ? s.id : s.title,
+              title: s.title,
+              artist: s.artist,
+              album: s.album.isNotEmpty ? s.album : 'Aura Music',
+              duration: Duration(seconds: s.duration),
+              artUri: _parseUri(s.image),
+              playable: true,
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Uri? _parseUri(String raw) {
+    if (raw.isEmpty) return null;
+    try {
+      return Uri.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  MediaItem _songToMediaItem(
+    Song t, {
+    required String id,
+    required String album,
+    String? groupTitle,
+  }) {
+    return MediaItem(
+      id: id,
+      title: t.title,
+      artist: t.artist,
+      album: album,
+      duration: Duration(seconds: t.duration),
+      artUri: _parseUri(t.image),
+      playable: true,
+      extras: groupTitle == null
+          ? null
+          : {'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT': groupTitle},
+    );
+  }
+
+  String _formatTimestamp(Duration d) {
+    final mins = d.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$mins:$secs';
+  }
+
   // --- Android Auto MediaBrowserService implementation ---
 
   @override
   Future<List<MediaItem>> getChildren(String parentMediaId, [Map<String, dynamic>? options]) async {
-    if (getPlaylists == null) return [];
-    final playlists = getPlaylists!();
+    final playlists = getPlaylists?.call() ?? const <Playlist>[];
+    final liked = getLikedSongs?.call() ?? const <Song>[];
+    final recent = getRecentSongs?.call() ?? const <Song>[];
+    final downloads = getDownloadedSongs?.call() ?? const <Song>[];
+    final queueSongs = getQueueSongs?.call() ?? const <Song>[];
+    final currentSong = getCurrentSong?.call();
 
     if (parentMediaId == AudioService.browsableRootId || parentMediaId == 'root') {
-      // Return root categories / playlists for Android Auto car dashboard
-      return playlists.map((p) {
-        Uri? art;
-        if (p.cover.isNotEmpty) {
-          try { art = Uri.parse(p.cover); } catch (_) {}
-        }
-        return MediaItem(
-          id: p.id,
-          title: p.name,
-          artist: '${p.tracks.length} tracks',
+      return [
+        const MediaItem(
+          id: _rootHomeId,
+          title: 'Home',
+          artist: 'Jump back in & playlists',
           playable: false,
-          artUri: art,
-        );
-      }).toList();
-    } else {
-      // Return songs inside selected playlist
-      final pl = playlists.firstWhere((p) => p.id == parentMediaId, orElse: () => playlists.first);
-      return pl.tracks.map((t) {
-        Uri? art;
-        if (t.image.isNotEmpty) {
-          try { art = Uri.parse(t.image); } catch (_) {}
-        }
-        return MediaItem(
-          id: t.id,
-          title: t.title,
-          artist: t.artist,
-          album: pl.name,
-          duration: Duration(seconds: t.duration),
-          artUri: art,
-          playable: true,
-        );
-      }).toList();
+          extras: _contentStyleExtras,
+        ),
+        const MediaItem(
+          id: _rootLibraryId,
+          title: 'Your Library',
+          artist: 'Liked, downloads & playlists',
+          playable: false,
+          extras: _contentStyleExtras,
+        ),
+        MediaItem(
+          id: _rootQueueId,
+          title: 'Up Next',
+          artist: '${queueSongs.length} tracks in queue',
+          playable: false,
+          extras: _contentStyleExtras,
+        ),
+        MediaItem(
+          id: _rootLyricsId,
+          title: 'Lyrics',
+          artist: currentSong?.title ?? 'Current track lyrics',
+          playable: false,
+          extras: _contentStyleExtras,
+        ),
+      ];
     }
+
+    if (parentMediaId == _rootHomeId) {
+      final items = <MediaItem>[];
+      for (final song in recent.take(10)) {
+        items.add(_songToMediaItem(
+          song,
+          id: 'recent:${song.id}',
+          album: song.album.isNotEmpty ? song.album : 'Recently Played',
+          groupTitle: 'Jump Back In',
+        ));
+      }
+      for (final pl in playlists) {
+        items.add(MediaItem(
+          id: pl.id,
+          title: pl.name,
+          artist: '${pl.tracks.length} tracks',
+          playable: false,
+          artUri: _parseUri(pl.cover),
+          extras: {
+            ..._contentStyleExtras,
+            'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT': 'Your Playlists',
+          },
+        ));
+      }
+      return items;
+    }
+
+    if (parentMediaId == _rootLibraryId) {
+      final items = <MediaItem>[
+        MediaItem(
+          id: _likedId,
+          title: 'Liked Songs',
+          artist: '${liked.length} tracks',
+          playable: false,
+          artUri: liked.isNotEmpty ? _parseUri(liked.first.image) : null,
+          extras: _contentStyleExtras,
+        ),
+        MediaItem(
+          id: _downloadsId,
+          title: 'Downloads',
+          artist: '${downloads.length} offline tracks',
+          playable: false,
+          artUri: downloads.isNotEmpty ? _parseUri(downloads.first.image) : null,
+          extras: _contentStyleExtras,
+        ),
+      ];
+      for (final pl in playlists) {
+        items.add(MediaItem(
+          id: pl.id,
+          title: pl.name,
+          artist: '${pl.tracks.length} tracks',
+          playable: false,
+          artUri: _parseUri(pl.cover),
+          extras: {
+            ..._contentStyleExtras,
+            'android.media.browse.CONTENT_STYLE_GROUP_TITLE_HINT': 'Playlists',
+          },
+        ));
+      }
+      return items;
+    }
+
+    if (parentMediaId == _likedId) {
+      return liked
+          .map((t) => _songToMediaItem(t, id: 'liked:${t.id}', album: 'Liked Songs'))
+          .toList();
+    }
+
+    if (parentMediaId == _downloadsId) {
+      return downloads
+          .map((t) => _songToMediaItem(t, id: 'downloads:${t.id}', album: 'Downloads'))
+          .toList();
+    }
+
+    if (parentMediaId == _rootQueueId) {
+      return [
+        for (int i = 0; i < queueSongs.length; i++)
+          _songToMediaItem(
+            queueSongs[i],
+            id: 'queue:$i:${queueSongs[i].id}',
+            album: queueSongs[i].album.isNotEmpty ? queueSongs[i].album : 'Up Next',
+          ),
+      ];
+    }
+
+    if (parentMediaId == _rootLyricsId) {
+      if (currentSong == null) {
+        return const [
+          MediaItem(
+            id: 'lyric_empty',
+            title: 'No song playing',
+            artist: 'Play a song to view lyrics',
+            playable: false,
+          ),
+        ];
+      }
+      final synced = getLyricsLines?.call() ?? const <LyricLine>[];
+      if (synced.isNotEmpty) {
+        return [
+          for (int i = 0; i < synced.length; i++)
+            MediaItem(
+              id: 'lyric_$i',
+              title: synced[i].text,
+              artist: _formatTimestamp(synced[i].time),
+              playable: false,
+            ),
+        ];
+      }
+      final plain = getPlainLyrics?.call() ?? '';
+      final plainLines = plain
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty)
+          .toList();
+      if (plainLines.isNotEmpty) {
+        return [
+          for (int i = 0; i < plainLines.length; i++)
+            MediaItem(
+              id: 'lyric_plain_$i',
+              title: plainLines[i],
+              artist: currentSong.title,
+              playable: false,
+            ),
+        ];
+      }
+      return [
+        MediaItem(
+          id: 'lyric_none',
+          title: 'No lyrics available',
+          artist: '${currentSong.title} • ${currentSong.artist}',
+          playable: false,
+        ),
+      ];
+    }
+
+    final matching = playlists.where((p) => p.id == parentMediaId);
+    if (matching.isEmpty) return [];
+    final pl = matching.first;
+    return pl.tracks
+        .map((t) => _songToMediaItem(t, id: 'pl:${pl.id}:${t.id}', album: pl.name))
+        .toList();
   }
 
   @override

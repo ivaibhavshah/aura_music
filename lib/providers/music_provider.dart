@@ -75,12 +75,74 @@ class MusicProvider with ChangeNotifier {
     _audioHandler.onPrevious = () => previous();
     _audioHandler.onSeek = (pos) => seek(pos);
     _audioHandler.getPlaylists = () => _playlists;
+    _audioHandler.getLikedSongs = () => _likedSongs;
+    _audioHandler.getRecentSongs = () => _recentSongs;
+    _audioHandler.getDownloadedSongs = () => _downloadedSongs;
+    _audioHandler.getQueueSongs = () => _queue;
+    _audioHandler.getCurrentSong = () => _currentSong;
+    _audioHandler.getLyricsLines = () => _displayLyricLines;
+    _audioHandler.getPlainLyrics = () => _currentLyrics?.plainLyrics;
+    _audioHandler.onSkipToQueueItem = (index) async {
+      if (index >= 0 && index < _queue.length) {
+        _currentIndex = index;
+        await playSong(_queue[index], queue: _queue, index: index, autoRecommend: false);
+      }
+    };
     _audioHandler.onPlayMediaId = (id) async {
+      if (id.startsWith('queue:')) {
+        final parts = id.split(':');
+        final idx = parts.length > 1 ? int.tryParse(parts[1]) : null;
+        if (idx != null && idx >= 0 && idx < _queue.length) {
+          _currentIndex = idx;
+          await playSong(_queue[idx], queue: _queue, index: idx, autoRecommend: false);
+          return;
+        }
+      }
+      if (id.startsWith('liked:')) {
+        final songId = id.substring('liked:'.length);
+        final match = _likedSongs.where((t) => t.id == songId);
+        if (match.isNotEmpty) {
+          await playSong(match.first, queue: _likedSongs);
+          return;
+        }
+      }
+      if (id.startsWith('recent:')) {
+        final songId = id.substring('recent:'.length);
+        final match = _recentSongs.where((t) => t.id == songId);
+        if (match.isNotEmpty) {
+          await playSong(match.first, queue: _recentSongs);
+          return;
+        }
+      }
+      if (id.startsWith('downloads:')) {
+        final songId = id.substring('downloads:'.length);
+        final match = _downloadedSongs.where((t) => t.id == songId);
+        if (match.isNotEmpty) {
+          await playSong(match.first, queue: _downloadedSongs);
+          return;
+        }
+      }
+      if (id.startsWith('pl:')) {
+        final rest = id.substring('pl:'.length);
+        final sep = rest.indexOf(':');
+        if (sep > 0) {
+          final plId = rest.substring(0, sep);
+          final songId = rest.substring(sep + 1);
+          final pls = _playlists.where((p) => p.id == plId);
+          if (pls.isNotEmpty) {
+            final match = pls.first.tracks.where((t) => t.id == songId);
+            if (match.isNotEmpty) {
+              await playSong(match.first, queue: pls.first.tracks);
+              return;
+            }
+          }
+        }
+      }
       for (final pl in _playlists) {
         final match = pl.tracks.where((t) => t.id == id);
         if (match.isNotEmpty) {
-          playSong(match.first, queue: pl.tracks);
-          break;
+          await playSong(match.first, queue: pl.tracks);
+          return;
         }
       }
     };
@@ -215,6 +277,7 @@ class MusicProvider with ChangeNotifier {
       _queue = [song];
       _currentIndex = 0;
     }
+    _audioHandler?.syncQueue(_queue);
 
     _isLoading = true;
     _playbackError = null;
@@ -336,6 +399,7 @@ class MusicProvider with ChangeNotifier {
 
       if (newTracks.isNotEmpty) {
         _queue.addAll(newTracks.take(15));
+        _audioHandler?.syncQueue(_queue);
         notifyListeners();
       }
     } catch (_) {}
