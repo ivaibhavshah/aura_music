@@ -1,9 +1,9 @@
 {
-  "version": "1.2.8",
-  "build_number": 11,
+  "version": "1.2.9",
+  "build_number": 12,
   "release_date": "2026-12-05",
-  "changelog": "- Added Android Auto icons for Home, Your Library, Up Next, Lyrics, Liked Songs, Downloads, and playlists",
-  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.8/AuraMusic-v1.2.8.apk",
-  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.8/AuraMusic-v1.2.8-windows-x64-setup.exe",
+  "changelog": "- Spotify-style Home screen with Quick Access grid, Jump Back In, and On Repeat (Most Played)\n- Added Most Played tracking across Home and Android Auto\n- Single versioned APK per release",
+  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.9/AuraMusic-v1.2.9.apk",
+  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.9/AuraMusic-v1.2.9-windows-x64-setup.exe",
   "force_update": false
 }

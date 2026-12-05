@@ -6,7 +6,6 @@ import '../models/playlist.dart';
 import '../models/update_info.dart';
 import '../providers/music_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
-import '../widgets/song_tile.dart';
 import '../widgets/update_dialog.dart';
 import '../services/saavn_service.dart';
 import '../services/update_service.dart';
@@ -179,11 +178,291 @@ class _HomeScreenState extends State<HomeScreen> {
 
 
 
+  Widget _buildQuickTile({
+    required String title,
+    String? imageUrl,
+    IconData fallbackIcon = Icons.music_note_rounded,
+    Color iconColor = const Color(0xFF10B981),
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: const Color(0xFF161B26),
+      borderRadius: BorderRadius.circular(8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 54,
+              height: 54,
+              child: imageUrl != null && imageUrl.isNotEmpty
+                  ? CachedNetworkImage(
+                      imageUrl: imageUrl,
+                      fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => Container(
+                        color: const Color(0xFF1E293B),
+                        child: Icon(fallbackIcon, color: iconColor, size: 22),
+                      ),
+                    )
+                  : Container(
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFF065F46), Color(0xFF1E1B4B)],
+                        ),
+                      ),
+                      child: Icon(fallbackIcon, color: iconColor, size: 22),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSongShelf({
+    required String title,
+    required IconData icon,
+    required List<Song> songs,
+    String? subtitleAction,
+    VoidCallback? onHeaderTap,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: const Color(0xFF10B981), size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              if (subtitleAction != null && onHeaderTap != null)
+                GestureDetector(
+                  onTap: onHeaderTap,
+                  child: Text(
+                    subtitleAction,
+                    style: const TextStyle(
+                      color: Color(0xFF10B981),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 190,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: songs.length > 15 ? 15 : songs.length,
+            itemBuilder: (context, index) {
+              final song = songs[index];
+              return GestureDetector(
+                onTap: () => context.read<MusicProvider>().playSong(
+                      song,
+                      queue: songs,
+                      index: index,
+                    ),
+                child: Container(
+                  width: 140,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: song.image.isNotEmpty
+                                ? CachedNetworkImage(
+                                    imageUrl: song.image,
+                                    width: 140,
+                                    height: 140,
+                                    fit: BoxFit.cover,
+                                    placeholder: (_, __) => Container(
+                                      width: 140,
+                                      height: 140,
+                                      color: Colors.white12,
+                                      child: const Icon(Icons.music_note, color: Colors.white30),
+                                    ),
+                                    errorWidget: (_, __, ___) => Container(
+                                      width: 140,
+                                      height: 140,
+                                      color: const Color(0xFF161B26),
+                                      child: const Icon(Icons.music_note_rounded, color: Color(0xFF10B981), size: 44),
+                                    ),
+                                  )
+                                : Container(
+                                    width: 140,
+                                    height: 140,
+                                    color: const Color(0xFF161B26),
+                                    child: const Icon(Icons.music_note_rounded, color: Color(0xFF10B981), size: 44),
+                                  ),
+                          ),
+                          Positioned(
+                            right: 8,
+                            bottom: 8,
+                            child: Container(
+                              padding: const EdgeInsets.all(7),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF10B981),
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.5),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(Icons.play_arrow_rounded, color: Colors.black, size: 20),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white38, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final recent = context.select<MusicProvider, List<Song>>((p) => p.recentSongs);
+    final mostPlayed = context.select<MusicProvider, List<Song>>((p) => p.mostPlayedSongs);
+    final liked = context.select<MusicProvider, List<Song>>((p) => p.likedSongs);
     final playlists = context.select<MusicProvider, List<Playlist>>((p) => p.playlists);
     final audioQuality = context.select<MusicProvider, String>((p) => p.audioQuality);
+
+    final quickTiles = <Widget>[];
+    if (liked.isNotEmpty) {
+      quickTiles.add(_buildQuickTile(
+        title: 'Liked Songs',
+        imageUrl: liked.first.image,
+        fallbackIcon: Icons.favorite_rounded,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PlaylistDetailScreen(
+              playlist: Playlist(
+                id: 'liked_songs',
+                name: 'Liked Songs',
+                cover: liked.first.image,
+                tracks: liked,
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    if (mostPlayed.isNotEmpty) {
+      quickTiles.add(_buildQuickTile(
+        title: 'On Repeat',
+        imageUrl: mostPlayed.first.image,
+        fallbackIcon: Icons.repeat_rounded,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PlaylistDetailScreen(
+              playlist: Playlist(
+                id: 'most_played',
+                name: 'On Repeat • Most Played',
+                cover: mostPlayed.first.image,
+                tracks: mostPlayed,
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    if (recent.isNotEmpty) {
+      quickTiles.add(_buildQuickTile(
+        title: 'Recently Played',
+        imageUrl: recent.first.image,
+        fallbackIcon: Icons.history_rounded,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PlaylistDetailScreen(
+              playlist: Playlist(
+                id: 'recently_played',
+                name: 'Recently Played',
+                cover: recent.first.image,
+                tracks: recent,
+              ),
+            ),
+          ),
+        ),
+      ));
+    }
+    for (final pl in playlists) {
+      if (quickTiles.length >= 6) break;
+      quickTiles.add(_buildQuickTile(
+        title: pl.name,
+        imageUrl: pl.cover,
+        fallbackIcon: Icons.queue_music_rounded,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PlaylistDetailScreen(playlist: pl),
+          ),
+        ),
+      ));
+    }
 
     return Scaffold(
       backgroundColor: const Color(0xFF0B0E14),
@@ -333,74 +612,71 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
 
-            // Import Quick Banner
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF065F46), Color(0xFF0F172A)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: const Color(0xFF10B981).withOpacity(0.3)),
+            // Spotify-style Quick Access 2-Column Grid
+            if (quickTiles.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    mainAxisExtent: 54,
                   ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Import Any Playlist',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text(
-                              'YouTube, JioSaavn, Spotify & Custom Lists',
-                              style: TextStyle(color: Colors.white70, fontSize: 12),
-                            ),
-                            const SizedBox(height: 10),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF10B981),
-                                foregroundColor: Colors.black,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                              ),
-                              icon: const Icon(Icons.add_link_rounded, size: 18),
-                              label: const Text('Import Now', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (_) => const ImportPlaylistDialog(),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.3),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(Icons.library_music_rounded, color: Color(0xFF10B981), size: 36),
-                      ),
-                    ],
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => quickTiles[index],
+                    childCount: quickTiles.length,
                   ),
                 ),
               ),
-            ),
+
+            // Jump Back In (Previously Played Songs)
+            if (recent.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _buildSongShelf(
+                  title: 'Jump Back In',
+                  icon: Icons.history_rounded,
+                  songs: recent,
+                  subtitleAction: 'See all',
+                  onHeaderTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistDetailScreen(
+                        playlist: Playlist(
+                          id: 'recently_played',
+                          name: 'Recently Played',
+                          cover: recent.first.image,
+                          tracks: recent,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+            // On Repeat (Most Played)
+            if (mostPlayed.isNotEmpty)
+              SliverToBoxAdapter(
+                child: _buildSongShelf(
+                  title: 'On Repeat • Most Played',
+                  icon: Icons.local_fire_department_rounded,
+                  songs: mostPlayed,
+                  subtitleAction: 'Open mix',
+                  onHeaderTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistDetailScreen(
+                        playlist: Playlist(
+                          id: 'most_played',
+                          name: 'On Repeat • Most Played',
+                          cover: mostPlayed.first.image,
+                          tracks: mostPlayed,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
 
             // Pick by Genre & Mood Section
             SliverToBoxAdapter(
@@ -768,35 +1044,74 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // Recently Played Section
-            if (recent.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                  child: const Text(
-                    'Recently Played',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+            // Import Quick Banner
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF065F46), Color(0xFF0F172A)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Import Any Playlist',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'YouTube, JioSaavn, Spotify & Custom Lists',
+                              style: TextStyle(color: Colors.white70, fontSize: 12),
+                            ),
+                            const SizedBox(height: 10),
+                            ElevatedButton.icon(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF10B981),
+                                foregroundColor: Colors.black,
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                              ),
+                              icon: const Icon(Icons.add_link_rounded, size: 18),
+                              label: const Text('Import Now', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              onPressed: () {
+                                showDialog(
+                                  context: context,
+                                  builder: (_) => const ImportPlaylistDialog(),
+                                );
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.3),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.library_music_rounded, color: Color(0xFF10B981), size: 36),
+                      ),
+                    ],
                   ),
                 ),
               ),
-              SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final song = recent[index];
-                    return SongTile(
-                      song: song,
-                      index: index,
-                      queue: recent,
-                    );
-                  },
-                  childCount: recent.length > 8 ? 8 : recent.length,
-                ),
-              ),
-            ],
+            ),
 
             SliverToBoxAdapter(
               child: SizedBox(

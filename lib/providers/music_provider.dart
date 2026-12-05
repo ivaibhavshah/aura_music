@@ -37,6 +37,7 @@ class MusicProvider with ChangeNotifier {
   List<Playlist> _playlists = [];
   List<Song> _likedSongs = [];
   List<Song> _recentSongs = [];
+  List<Song> _mostPlayedSongs = [];
   List<Song> _downloadedSongs = [];
 
   // Lyrics
@@ -77,6 +78,7 @@ class MusicProvider with ChangeNotifier {
     _audioHandler.getPlaylists = () => _playlists;
     _audioHandler.getLikedSongs = () => _likedSongs;
     _audioHandler.getRecentSongs = () => _recentSongs;
+    _audioHandler.getMostPlayedSongs = () => _mostPlayedSongs;
     _audioHandler.getDownloadedSongs = () => _downloadedSongs;
     _audioHandler.getQueueSongs = () => _queue;
     _audioHandler.getCurrentSong = () => _currentSong;
@@ -111,6 +113,14 @@ class MusicProvider with ChangeNotifier {
         final match = _recentSongs.where((t) => t.id == songId);
         if (match.isNotEmpty) {
           await playSong(match.first, queue: _recentSongs);
+          return;
+        }
+      }
+      if (id.startsWith('most_played:')) {
+        final songId = id.substring('most_played:'.length);
+        final match = _mostPlayedSongs.where((t) => t.id == songId);
+        if (match.isNotEmpty) {
+          await playSong(match.first, queue: _mostPlayedSongs);
           return;
         }
       }
@@ -174,6 +184,7 @@ class MusicProvider with ChangeNotifier {
   List<Playlist> get playlists => _playlists;
   List<Song> get likedSongs => _likedSongs;
   List<Song> get recentSongs => _recentSongs;
+  List<Song> get mostPlayedSongs => _mostPlayedSongs;
   List<Song> get downloadedSongs => _downloadedSongs;
   SongLyrics? get currentLyrics => _currentLyrics;
   bool get isLoadingLyrics => _isLoadingLyrics;
@@ -209,6 +220,7 @@ class MusicProvider with ChangeNotifier {
     _playlists = await StorageService.loadPlaylists();
     _likedSongs = Song.deduplicate(await StorageService.loadLikedSongs());
     _recentSongs = Song.deduplicate(await StorageService.loadRecentSongs());
+    _mostPlayedSongs = Song.deduplicate(await StorageService.loadMostPlayed());
     _downloadedSongs = Song.deduplicate(await StorageService.loadDownloadedSongs());
     _audioQuality = await StorageService.loadAudioQuality();
     final prefs = await SharedPreferences.getInstance();
@@ -673,6 +685,10 @@ class MusicProvider with ChangeNotifier {
       _recentSongs = _recentSongs.sublist(0, 30);
     }
     StorageService.saveRecentSongs(_recentSongs);
+    StorageService.incrementPlayCount(song).then((updated) {
+      _mostPlayedSongs = Song.deduplicate(updated);
+      notifyListeners();
+    });
     notifyListeners();
   }
 

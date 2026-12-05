@@ -8,6 +8,7 @@ class StorageService {
   static const String _keyLiked = 'aura_liked_songs';
   static const String _keyRecent = 'aura_recent_songs';
   static const String _keyDownloaded = 'aura_downloaded_songs';
+  static const String _keyPlayCounts = 'aura_play_counts';
   static const String _keyQuality = 'aura_audio_quality';
   static const String _keyVersionFlag = 'aura_playlists_v3_verified';
 
@@ -72,6 +73,57 @@ class StorageService {
     final prefs = await SharedPreferences.getInstance();
     final data = songs.map((s) => s.toJson()).toList();
     await prefs.setString(_keyRecent, json.encode(data));
+  }
+
+  static Future<List<Song>> loadMostPlayed({int limit = 25}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyPlayCounts);
+      if (raw == null) return [];
+      final decoded = json.decode(raw) as Map<String, dynamic>;
+      final entries = decoded.values
+          .whereType<Map<String, dynamic>>()
+          .where((e) => e['song'] is Map<String, dynamic>)
+          .toList();
+      entries.sort((a, b) => ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0));
+      return entries
+          .take(limit)
+          .map((e) => Song.fromJson(e['song'] as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<List<Song>> incrementPlayCount(Song song, {int limit = 25}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyPlayCounts);
+      final Map<String, dynamic> map =
+          raw != null ? Map<String, dynamic>.from(json.decode(raw) as Map) : {};
+      final key = song.id.isNotEmpty
+          ? song.id
+          : '${song.title.toLowerCase()}|${song.artist.toLowerCase()}';
+      final existing = map[key] as Map<String, dynamic>?;
+      final nextCount = ((existing?['count'] as num?)?.toInt() ?? 0) + 1;
+      map[key] = {
+        'count': nextCount,
+        'song': song.toJson(),
+      };
+      // Keep map bounded to top 60 entries
+      if (map.length > 60) {
+        final sorted = map.entries.toList()
+          ..sort((a, b) => (((b.value as Map)['count'] as num?) ?? 0)
+              .compareTo(((a.value as Map)['count'] as num?) ?? 0));
+        final trimmed = Map<String, dynamic>.fromEntries(sorted.take(60));
+        await prefs.setString(_keyPlayCounts, json.encode(trimmed));
+      } else {
+        await prefs.setString(_keyPlayCounts, json.encode(map));
+      }
+      return await loadMostPlayed(limit: limit);
+    } catch (_) {
+      return await loadMostPlayed(limit: limit);
+    }
   }
 
   static Future<List<Song>> loadDownloadedSongs() async {

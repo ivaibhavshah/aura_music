@@ -30,6 +30,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   List<Playlist> Function()? getPlaylists;
   List<Song> Function()? getLikedSongs;
   List<Song> Function()? getRecentSongs;
+  List<Song> Function()? getMostPlayedSongs;
   List<Song> Function()? getDownloadedSongs;
   List<Song> Function()? getQueueSongs;
   Song? Function()? getCurrentSong;
@@ -285,6 +286,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     final playlists = getPlaylists?.call() ?? const <Playlist>[];
     final liked = getLikedSongs?.call() ?? const <Song>[];
     final recent = getRecentSongs?.call() ?? const <Song>[];
+    final mostPlayed = getMostPlayedSongs?.call() ?? const <Song>[];
     final downloads = getDownloadedSongs?.call() ?? const <Song>[];
     final queueSongs = getQueueSongs?.call() ?? const <Song>[];
     final currentSong = getCurrentSong?.call();
@@ -328,12 +330,20 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
 
     if (parentMediaId == _rootHomeId) {
       final items = <MediaItem>[];
-      for (final song in recent.take(10)) {
+      for (final song in recent.take(8)) {
         items.add(_songToMediaItem(
           song,
           id: 'recent:${song.id}',
           album: song.album.isNotEmpty ? song.album : 'Recently Played',
           groupTitle: 'Jump Back In',
+        ));
+      }
+      for (final song in mostPlayed.take(8)) {
+        items.add(_songToMediaItem(
+          song,
+          id: 'most_played:${song.id}',
+          album: song.album.isNotEmpty ? song.album : 'On Repeat',
+          groupTitle: 'On Repeat • Most Played',
         ));
       }
       for (final pl in playlists) {
