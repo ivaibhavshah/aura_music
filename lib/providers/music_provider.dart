@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:audio_session/audio_session.dart' hide AndroidAudioFocus;
 import '../models/song.dart';
 import '../models/playlist.dart';
 import '../models/lyric_line.dart';
@@ -53,6 +54,11 @@ class MusicProvider with ChangeNotifier {
   StreamSubscription? _durSub;
   StreamSubscription? _stateSub;
   StreamSubscription? _completeSub;
+  StreamSubscription? _noisySub;
+  StreamSubscription? _interruptionSub;
+  AudioSession? _audioSession;
+  Future<void>? _audioSessionInit;
+  bool _resumeAfterInterruption = false;
 
   MusicProvider({AuraAudioHandler? audioHandler}) : _audioHandler = audioHandler {
     _initAudioHandler();
@@ -66,7 +72,7 @@ class MusicProvider with ChangeNotifier {
     _audioHandler.onPlayPause = () => togglePlayPause();
     _audioHandler.onStop = () => stop();
     _audioHandler.onNext = () => next();
-    _audioHandler.onPrevious = () async => previous();
+    _audioHandler.onPrevious = () => previous();
     _audioHandler.onSeek = (pos) => seek(pos);
     _audioHandler.getPlaylists = () => _playlists;
     _audioHandler.onPlayMediaId = (id) async {
@@ -128,7 +134,7 @@ class MusicProvider with ChangeNotifier {
         android: const AudioContextAndroid(
           isSpeakerphoneOn: false,
           stayAwake: true,
-          audioFocus: AndroidAudioFocus.gain,
+          audioFocus: AndroidAudioFocus.none,
           usageType: AndroidUsageType.media,
           contentType: AndroidContentType.music,
         ),
@@ -136,6 +142,8 @@ class MusicProvider with ChangeNotifier {
       await AudioPlayer.global.setAudioContext(audioContext);
       await _player.setAudioContext(audioContext);
     } catch (_) {}
+
+    _audioSessionInit = _initAudioSession();
     _playlists = await StorageService.loadPlaylists();
     _likedSongs = Song.deduplicate(await StorageService.loadLikedSongs());
     _recentSongs = Song.deduplicate(await StorageService.loadRecentSongs());
@@ -238,6 +246,7 @@ class MusicProvider with ChangeNotifier {
         _queue[_currentIndex] = offlineSong;
       }
       try {
+        await _setAudioSessionActive(true);
         await _player.play(DeviceFileSource(localPath));
         _addToRecent(offlineSong);
         _syncNotification();
@@ -281,6 +290,7 @@ class MusicProvider with ChangeNotifier {
         _queue[_currentIndex] = resolved;
       }
       try {
+        await _setAudioSessionActive(true);
         await _player.play(UrlSource(streamUrl));
         _isOffline = false;
         _addToRecent(resolved);
@@ -390,8 +400,72 @@ class MusicProvider with ChangeNotifier {
     }
   }
 
+  Future<void> _initAudioSession() async {
+    if (kIsWeb || !(Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) return;
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      _audioSession = session;
+
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        if (_isPlaying) {
+          pause();
+        }
+      });
+
+      _interruptionSub = session.interruptionEventStream.listen((event) {
+        if (event.begin) {
+          switch (event.type) {
+            case AudioInterruptionType.duck:
+              _player.setVolume(0.3);
+              break;
+            case AudioInterruptionType.pause:
+            case AudioInterruptionType.unknown:
+              if (_isPlaying) {
+                _resumeAfterInterruption = event.type == AudioInterruptionType.pause;
+                pause();
+              }
+              break;
+          }
+        } else {
+          switch (event.type) {
+            case AudioInterruptionType.duck:
+              _player.setVolume(1.0);
+              break;
+            case AudioInterruptionType.pause:
+              if (_resumeAfterInterruption) {
+                _resumeAfterInterruption = false;
+                play();
+              }
+              break;
+            case AudioInterruptionType.unknown:
+              _resumeAfterInterruption = false;
+              break;
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('AudioSession init error: $e');
+    }
+  }
+
+  Future<bool> _setAudioSessionActive(bool active) async {
+    if (_audioSessionInit != null) {
+      await _audioSessionInit;
+    }
+    if (_audioSession == null) return true;
+    try {
+      return await _audioSession!.setActive(active);
+    } catch (_) {
+      return true;
+    }
+  }
+
   Future<void> play() async {
-    if (_currentSong == null || _isPlaying) return;
+    if (_currentSong == null) return;
+    _resumeAfterInterruption = false;
+    final granted = await _setAudioSessionActive(true);
+    if (!granted) return;
     await _player.resume();
     _isPlaying = true;
     _syncNotification();
@@ -399,15 +473,20 @@ class MusicProvider with ChangeNotifier {
   }
 
   Future<void> pause() async {
-    if (!_isPlaying) return;
-    await _player.pause();
+    if (_currentSong == null) return;
+    _resumeAfterInterruption = false;
+    try {
+      await _player.pause();
+    } catch (_) {}
     _isPlaying = false;
     _syncNotification();
     notifyListeners();
   }
 
   Future<void> stop() async {
+    _resumeAfterInterruption = false;
     await _player.stop();
+    await _setAudioSessionActive(false);
     _isPlaying = false;
     _position = Duration.zero;
     _syncNotification();
@@ -478,10 +557,10 @@ class MusicProvider with ChangeNotifier {
     }
   }
 
-  void previous() {
+  Future<void> previous() async {
     if (_queue.isEmpty) return;
     if (_position.inSeconds > 3) {
-      seek(Duration.zero);
+      await seek(Duration.zero);
       return;
     }
     if (_isOffline) {
@@ -489,16 +568,16 @@ class MusicProvider with ChangeNotifier {
         final candidateIdx = (_currentIndex - offset + _queue.length) % _queue.length;
         if (isDownloaded(_queue[candidateIdx].id)) {
           _currentIndex = candidateIdx;
-          playSong(_queue[candidateIdx], queue: _queue, index: candidateIdx, autoRecommend: false);
+          await playSong(_queue[candidateIdx], queue: _queue, index: candidateIdx, autoRecommend: false);
           return;
         }
       }
     }
     if (_currentIndex - 1 >= 0) {
       _currentIndex--;
-      playSong(_queue[_currentIndex], queue: _queue, index: _currentIndex);
+      await playSong(_queue[_currentIndex], queue: _queue, index: _currentIndex);
     } else {
-      seek(Duration.zero);
+      await seek(Duration.zero);
     }
   }
 
@@ -701,6 +780,8 @@ class MusicProvider with ChangeNotifier {
     _durSub?.cancel();
     _stateSub?.cancel();
     _completeSub?.cancel();
+    _noisySub?.cancel();
+    _interruptionSub?.cancel();
     _player.dispose();
     super.dispose();
   }
