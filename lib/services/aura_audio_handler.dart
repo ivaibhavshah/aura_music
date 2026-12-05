@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:audio_service/audio_service.dart';
+import 'package:rxdart/rxdart.dart';
 import '../models/song.dart';
 import '../models/playlist.dart';
 import '../models/lyric_line.dart';
@@ -26,6 +27,8 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   Future<void> Function()? onPrevious;
   Future<void> Function(Duration)? onSeek;
   Future<void> Function(String mediaId)? onPlayMediaId;
+  Future<void> Function(Song song)? onPlaySong;
+  Future<List<Song>> Function(String query)? onSearchSongs;
   Future<void> Function(int index)? onSkipToQueueItem;
   List<Playlist> Function()? getPlaylists;
   List<Song> Function()? getLikedSongs;
@@ -54,6 +57,26 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
   };
 
   String? _lastMediaKey;
+  String? _lastSongId;
+  int _lastLyricIndex = -2;
+  Song? _lastSong;
+  Duration _lastPosition = Duration.zero;
+  final Map<String, BehaviorSubject<Map<String, dynamic>>> _childrenSubjects = {};
+
+  @override
+  ValueStream<Map<String, dynamic>> subscribeToChildren(String parentMediaId) {
+    return _childrenSubjects.putIfAbsent(
+      parentMediaId,
+      () => BehaviorSubject<Map<String, dynamic>>.seeded(<String, dynamic>{}),
+    );
+  }
+
+  void _notifyChildrenChanged(String parentMediaId) {
+    final subject = _childrenSubjects[parentMediaId];
+    if (subject != null && !subject.isClosed) {
+      subject.add(<String, dynamic>{'ts': DateTime.now().millisecondsSinceEpoch});
+    }
+  }
 
   AuraAudioHandler() {
     _initInitialState();
@@ -84,8 +107,20 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     required Duration position,
     required Duration duration,
   }) {
+    _lastSong = song;
+    _lastPosition = position;
+
     final resolvedDuration =
         duration.inSeconds > 0 ? duration : Duration(seconds: song.duration);
+    final lyricsLines = getLyricsLines?.call() ?? const <LyricLine>[];
+    final activeIdx = _findActiveLyricIndex(lyricsLines, position);
+
+    if (activeIdx != _lastLyricIndex || _lastSongId != song.id) {
+      _lastLyricIndex = activeIdx;
+      _lastSongId = song.id;
+      _notifyChildrenChanged(_rootLyricsId);
+    }
+
     final mediaKey =
         '${song.id}|${song.title}|${song.artist}|${resolvedDuration.inSeconds}|${song.image}';
 
@@ -129,6 +164,39 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
         updatePosition: position,
       ),
     );
+  }
+
+  /// Lightweight position update called from player position stream to keep
+  /// the Android Auto Lyrics browse tab in sync.
+  void onPlaybackPositionChanged(Duration position) {
+    _lastPosition = position;
+    final song = _lastSong;
+    if (song == null) return;
+    final lyricsLines = getLyricsLines?.call() ?? const <LyricLine>[];
+    final activeIdx = _findActiveLyricIndex(lyricsLines, position);
+    if (activeIdx != _lastLyricIndex) {
+      _lastLyricIndex = activeIdx;
+      _notifyChildrenChanged(_rootLyricsId);
+    }
+  }
+
+  /// Called when lyrics finish loading or language/translation changes.
+  void refreshLyrics() {
+    _lastLyricIndex = -2;
+    _notifyChildrenChanged(_rootLyricsId);
+  }
+
+  int _findActiveLyricIndex(List<LyricLine> lines, Duration position) {
+    if (lines.isEmpty) return -1;
+    int active = -1;
+    for (int i = 0; i < lines.length; i++) {
+      if (lines[i].time <= position) {
+        active = i;
+      } else {
+        break;
+      }
+    }
+    return active;
   }
 
   @override
@@ -289,7 +357,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
     final mostPlayed = getMostPlayedSongs?.call() ?? const <Song>[];
     final downloads = getDownloadedSongs?.call() ?? const <Song>[];
     final queueSongs = getQueueSongs?.call() ?? const <Song>[];
-    final currentSong = getCurrentSong?.call();
+    final currentSong = getCurrentSong?.call() ?? _lastSong;
 
     if (parentMediaId == AudioService.browsableRootId || parentMediaId == 'root') {
       return [
@@ -430,20 +498,24 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
             id: 'lyric_empty',
             title: 'No song playing',
             artist: 'Play a song to view lyrics',
-            playable: false,
+            playable: true,
             artUri: lyricsIcon,
           ),
         ];
       }
       final synced = getLyricsLines?.call() ?? const <LyricLine>[];
       if (synced.isNotEmpty) {
+        final activeIdx = _findActiveLyricIndex(synced, _lastPosition);
+        final startIdx = activeIdx >= 0 ? activeIdx : 0;
         return [
-          for (int i = 0; i < synced.length; i++)
+          for (int i = startIdx; i < synced.length; i++)
             MediaItem(
-              id: 'lyric_$i',
-              title: synced[i].text,
-              artist: _formatTimestamp(synced[i].time),
-              playable: false,
+              id: 'lyric_seek:${activeIdx}_$i:${synced[i].time.inMilliseconds}',
+              title: i == activeIdx ? '▶ ${synced[i].text}' : synced[i].text,
+              artist: i == activeIdx
+                  ? 'NOW • ${_formatTimestamp(synced[i].time)}'
+                  : _formatTimestamp(synced[i].time),
+              playable: true,
               artUri: lyricsIcon,
             ),
         ];
@@ -471,7 +543,7 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
           id: 'lyric_none',
           title: 'No lyrics available',
           artist: '${currentSong.title} • ${currentSong.artist}',
-          playable: false,
+          playable: true,
           artUri: lyricsIcon,
         ),
       ];
@@ -485,8 +557,90 @@ class AuraAudioHandler extends BaseAudioHandler with SeekHandler {
         .toList();
   }
 
+  final Map<String, Song> _searchResultCache = {};
+
+  @override
+  Future<List<MediaItem>> search(String query, [Map<String, dynamic>? extras]) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return [];
+    final qLower = trimmed.toLowerCase();
+
+    final results = <Song>[];
+    final seenIds = <String>{};
+
+    void addMatches(Iterable<Song> source) {
+      for (final s in source) {
+        if (seenIds.contains(s.id)) continue;
+        if (s.title.toLowerCase().contains(qLower) ||
+            s.artist.toLowerCase().contains(qLower) ||
+            s.album.toLowerCase().contains(qLower)) {
+          seenIds.add(s.id);
+          results.add(s);
+        }
+      }
+    }
+
+    addMatches(getLikedSongs?.call() ?? const <Song>[]);
+    addMatches(getDownloadedSongs?.call() ?? const <Song>[]);
+    addMatches(getRecentSongs?.call() ?? const <Song>[]);
+    for (final pl in (getPlaylists?.call() ?? const <Playlist>[])) {
+      addMatches(pl.tracks);
+    }
+
+    if (onSearchSongs != null) {
+      try {
+        final online = await onSearchSongs!(trimmed);
+        for (final s in online) {
+          if (seenIds.add(s.id)) {
+            results.add(s);
+          }
+        }
+      } catch (_) {}
+    }
+
+    _searchResultCache.clear();
+    for (final s in results.take(25)) {
+      _searchResultCache[s.id] = s;
+    }
+
+    return results
+        .take(25)
+        .map((s) => _songToMediaItem(
+              s,
+              id: 'search:${s.id}',
+              album: s.album.isNotEmpty ? s.album : 'Search Results',
+            ))
+        .toList();
+  }
+
+  @override
+  Future<void> playFromSearch(String query, [Map<String, dynamic>? extras]) async {
+    final items = await search(query, extras);
+    if (items.isNotEmpty) {
+      await playFromMediaId(items.first.id, extras);
+    }
+  }
+
   @override
   Future<void> playFromMediaId(String mediaId, [Map<String, dynamic>? extras]) async {
+    if (mediaId == 'lyric_empty' || mediaId == 'lyric_none') {
+      return;
+    }
+    if (mediaId.startsWith('search:')) {
+      final songId = mediaId.substring('search:'.length);
+      final cached = _searchResultCache[songId];
+      if (cached != null && onPlaySong != null) {
+        await onPlaySong!(cached);
+        return;
+      }
+    }
+    if (mediaId.startsWith('lyric_seek:')) {
+      final ms = int.tryParse(mediaId.split(':').last);
+      if (ms != null) {
+        await seek(Duration(milliseconds: ms));
+      }
+      return;
+    }
     if (onPlayMediaId != null) {
       await onPlayMediaId!(mediaId);
     }

@@ -49,6 +49,12 @@ void main(List<String> args) async {
           androidStopForegroundOnPause: false,
           androidShowNotificationBadge: true,
           androidNotificationIcon: 'mipmap/ic_launcher',
+          androidBrowsableRootExtras: {
+            'android.media.browse.SEARCH_SUPPORTED': true,
+            'android.media.browse.CONTENT_STYLE_SUPPORTED': true,
+            'android.media.browse.CONTENT_STYLE_BROWSABLE_HINT': 2,
+            'android.media.browse.CONTENT_STYLE_PLAYABLE_HINT': 1,
+          },
         ),
       );
     } catch (e) {

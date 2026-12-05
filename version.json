@@ -1,9 +1,9 @@
 {
-  "version": "1.2.10",
-  "build_number": 13,
+  "version": "1.2.11",
+  "build_number": 14,
   "release_date": "2026-12-05",
-  "changelog": "- Force-bind Android media button routing via AudioService.androidForceEnableMediaButtons() for Bluetooth earphones, in-ear detection, and smartwatch controls\n- Includes Spotify-style Home screen, Most Played tracking, Android Auto icons & lyrics, and single-APK releases",
-  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.10/AuraMusic-v1.2.10.apk",
-  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.10/AuraMusic-v1.2.10-windows-x64-setup.exe",
+  "changelog": "- Fix Android Auto browse icons with transparent PNG drawables\n- Add Android Auto Search & voice playFromSearch support\n- Sync Android Auto Lyrics tab with active playback position",
+  "apk_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.11/AuraMusic-v1.2.11.apk",
+  "windows_url": "https://github.com/ivaibhavshah/aura_music/releases/download/v1.2.11/AuraMusic-v1.2.11-windows-x64-setup.exe",
   "force_update": false
 }

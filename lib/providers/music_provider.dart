@@ -85,6 +85,8 @@ class MusicProvider with ChangeNotifier {
     _audioHandler.getCurrentSong = () => _currentSong;
     _audioHandler.getLyricsLines = () => _displayLyricLines;
     _audioHandler.getPlainLyrics = () => _currentLyrics?.plainLyrics;
+    _audioHandler.onPlaySong = (song) => playSong(song);
+    _audioHandler.onSearchSongs = (query) => SaavnService.search(query, quality: _audioQuality);
     _audioHandler.onSkipToQueueItem = (index) async {
       if (index >= 0 && index < _queue.length) {
         _currentIndex = index;
@@ -231,6 +233,7 @@ class MusicProvider with ChangeNotifier {
 
     _posSub = _player.onPositionChanged.listen((p) {
       _position = p;
+      _audioHandler?.onPlaybackPositionChanged(p);
       notifyListeners();
     });
 
@@ -434,6 +437,7 @@ class MusicProvider with ChangeNotifier {
     _currentLyrics = lyrics;
     _displayLyricLines = lyrics.syncedLines;
     _isLoadingLyrics = false;
+    _audioHandler?.refreshLyrics();
     notifyListeners();
 
     if (_lyricsLanguage != 'original' && lyrics.hasSynced) {
@@ -461,6 +465,7 @@ class MusicProvider with ChangeNotifier {
 
     if (lang == 'original') {
       _displayLyricLines = _currentLyrics!.syncedLines;
+      _audioHandler?.refreshLyrics();
       notifyListeners();
       return;
     }
@@ -479,6 +484,7 @@ class MusicProvider with ChangeNotifier {
       _displayLyricLines = _currentLyrics!.syncedLines;
     } finally {
       _isTranslatingLyrics = false;
+      _audioHandler?.refreshLyrics();
       notifyListeners();
     }
   }
