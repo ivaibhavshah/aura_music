@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart' hide AndroidAudioFocus;
 import '../models/song.dart';
 import '../models/playlist.dart';
@@ -323,6 +324,9 @@ class MusicProvider with ChangeNotifier {
       try {
         await _setAudioSessionActive(true);
         await _player.play(DeviceFileSource(localPath));
+        if (!kIsWeb && Platform.isAndroid && _audioHandler != null) {
+          unawaited(AudioService.androidForceEnableMediaButtons());
+        }
         _addToRecent(offlineSong);
         _syncNotification();
       } catch (e) {
@@ -367,6 +371,9 @@ class MusicProvider with ChangeNotifier {
       try {
         await _setAudioSessionActive(true);
         await _player.play(UrlSource(streamUrl));
+        if (!kIsWeb && Platform.isAndroid && _audioHandler != null) {
+          unawaited(AudioService.androidForceEnableMediaButtons());
+        }
         _isOffline = false;
         _addToRecent(resolved);
         _syncNotification();
@@ -543,6 +550,9 @@ class MusicProvider with ChangeNotifier {
     final granted = await _setAudioSessionActive(true);
     if (!granted) return;
     await _player.resume();
+    if (!kIsWeb && Platform.isAndroid && _audioHandler != null) {
+      unawaited(AudioService.androidForceEnableMediaButtons());
+    }
     _isPlaying = true;
     _syncNotification();
     notifyListeners();
