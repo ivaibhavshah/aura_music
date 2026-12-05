@@ -21,15 +21,17 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   AppUpdateInfo? _availableUpdate;
   List<NewReleaseItem> _newReleases = [];
   bool _loadingReleases = true;
   bool _openingRelease = false;
+  DateTime? _lastUpdateCheckAt;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.read<MusicProvider>().refreshPlaylists();
@@ -37,6 +39,23 @@ class _HomeScreenState extends State<HomeScreen> {
         _loadNewReleases();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final now = DateTime.now();
+      if (_lastUpdateCheckAt == null ||
+          now.difference(_lastUpdateCheckAt!) > const Duration(minutes: 2)) {
+        _checkUpdateSilently();
+      }
+    }
   }
 
   Future<void> _loadNewReleases() async {
@@ -102,6 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _checkUpdateSilently() async {
+    _lastUpdateCheckAt = DateTime.now();
     try {
       final info = await UpdateService.checkForUpdate();
       if (mounted && info.hasUpdate) {
