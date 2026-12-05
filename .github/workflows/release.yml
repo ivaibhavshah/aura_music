@@ -62,7 +62,6 @@ jobs:
         run: |
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/AuraMusic-${GITHUB_REF_NAME}.apk"
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/app-release.apk"
 
       - name: Upload Android artifacts
         uses: actions/upload-artifact@v4
