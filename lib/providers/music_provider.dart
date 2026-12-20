@@ -744,6 +744,37 @@ class MusicProvider with ChangeNotifier {
     return false;
   }
 
+  /// Merges synced Spotify playlists and/or liked songs without duplicating local entries.
+  Future<int> mergeSpotifyLibrary({
+    List<Playlist>? spotifyPlaylists,
+    List<Song>? spotifyLikedSongs,
+  }) async {
+    int addedCount = 0;
+
+    if (spotifyPlaylists != null && spotifyPlaylists.isNotEmpty) {
+      for (final incoming in spotifyPlaylists) {
+        final idx = _playlists.indexWhere((p) => p.id == incoming.id);
+        if (idx >= 0) {
+          _playlists[idx] = incoming;
+        } else {
+          _playlists.insert(0, incoming);
+        }
+        addedCount++;
+      }
+      await StorageService.savePlaylists(_playlists);
+    }
+
+    if (spotifyLikedSongs != null && spotifyLikedSongs.isNotEmpty) {
+      final before = _likedSongs.length;
+      _likedSongs = Song.deduplicate([...spotifyLikedSongs, ..._likedSongs]);
+      addedCount += (_likedSongs.length - before).clamp(0, spotifyLikedSongs.length);
+      await StorageService.saveLikedSongs(_likedSongs);
+    }
+
+    notifyListeners();
+    return addedCount;
+  }
+
   Future<void> importTextPlaylist(String name, String text) async {
     final playlist = SpotifyService.parseTextList(text, name: name);
     if (playlist.tracks.isNotEmpty) {

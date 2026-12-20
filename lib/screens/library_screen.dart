@@ -3,10 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../models/playlist.dart';
 import '../providers/music_provider.dart';
+import '../providers/spotify_account_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/create_playlist_dialog.dart';
 import '../widgets/mini_player.dart';
 import 'playlist_detail_screen.dart';
+import 'spotify_account_screen.dart';
 
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
@@ -40,6 +42,40 @@ class LibraryScreen extends StatelessWidget {
                     ),
                     Row(
                       children: [
+                        Builder(
+                          builder: (ctx) {
+                            bool signedIn = false;
+                            try {
+                              signedIn = ctx.watch<SpotifyAccountProvider>().isSignedIn;
+                            } catch (_) {}
+                            return IconButton(
+                              icon: Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  color: signedIn
+                                      ? const Color(0xFF1DB954).withValues(alpha: 0.22)
+                                      : Colors.white12,
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Icon(
+                                  Icons.music_note_rounded,
+                                  color: signedIn ? const Color(0xFF1DB954) : Colors.white,
+                                  size: 21,
+                                ),
+                              ),
+                              tooltip: 'Spotify Sign-In',
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const SpotifyAccountScreen(),
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                        const SizedBox(width: 4),
                         IconButton(
                           icon: Container(
                             padding: const EdgeInsets.all(6),

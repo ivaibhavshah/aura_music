@@ -2,8 +2,10 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_provider.dart';
+import '../providers/spotify_account_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/dial_progress_bar.dart';
+import 'spotify_account_screen.dart';
 
 class CustomizeScreen extends StatelessWidget {
   const CustomizeScreen({super.key});
@@ -296,6 +298,57 @@ class CustomizeScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: 22),
+
+          _sectionHeader('SPOTIFY ACCOUNT', theme),
+          const SizedBox(height: 10),
+          Builder(
+            builder: (ctx) {
+              bool signedIn = false;
+              String subtitle = 'Sign in with sp_dc cookie to sync playlists & likes';
+              try {
+                final sp = ctx.watch<SpotifyAccountProvider>();
+                signedIn = sp.isSignedIn;
+                if (signedIn) {
+                  subtitle = 'Signed in as ${sp.profile?.displayName ?? 'Spotify User'}';
+                }
+              } catch (_) {}
+              return _cardContainer(
+                theme: theme,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Container(
+                    padding: const EdgeInsets.all(9),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1DB954).withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.cookie_rounded, color: Color(0xFF1DB954), size: 22),
+                  ),
+                  title: Text(
+                    'Spotify Sign-In',
+                    style: TextStyle(
+                      color: theme.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  subtitle: Text(
+                    subtitle,
+                    style: TextStyle(
+                      color: signedIn ? const Color(0xFF1DB954) : theme.textMuted,
+                      fontSize: 12,
+                    ),
+                  ),
+                  trailing: Icon(Icons.chevron_right_rounded, color: theme.textMuted),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SpotifyAccountScreen()),
+                  ),
+                ),
+              );
+            },
           ),
           const SizedBox(height: 22),
 
