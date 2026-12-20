@@ -295,6 +295,40 @@ class _SongOptionsBottomSheetState extends State<SongOptionsBottomSheet> {
               },
             ),
 
+            // 3.5. Pin to Speed Dial
+            ListTile(
+              leading: Icon(
+                provider.isPinned('song:${widget.song.id}')
+                    ? Icons.push_pin_rounded
+                    : Icons.push_pin_outlined,
+                color: provider.isPinned('song:${widget.song.id}')
+                    ? const Color(0xFF10B981)
+                    : Colors.white,
+              ),
+              title: Text(
+                provider.isPinned('song:${widget.song.id}')
+                    ? 'Unpin from Speed Dial'
+                    : 'Pin to Speed Dial',
+                style: const TextStyle(color: Colors.white),
+              ),
+              onTap: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final wasPinned = provider.isPinned('song:${widget.song.id}');
+                await provider.togglePinSong(widget.song);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      wasPinned
+                          ? 'Removed from Speed Dial'
+                          : 'Pinned "${widget.song.title}" to Speed Dial',
+                    ),
+                  ),
+                );
+              },
+            ),
+
             // 4. Share Song
             ListTile(
               leading: const Icon(Icons.share_rounded, color: Colors.white),

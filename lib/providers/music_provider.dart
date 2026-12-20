@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:audio_service/audio_service.dart';
@@ -7,6 +8,7 @@ import 'package:audio_session/audio_session.dart' hide AndroidAudioFocus;
 import '../models/song.dart';
 import '../models/playlist.dart';
 import '../models/lyric_line.dart';
+import '../models/dial_item.dart';
 import '../services/saavn_service.dart';
 import '../services/spotify_service.dart';
 import '../services/youtube_service.dart';
@@ -50,6 +52,17 @@ class MusicProvider with ChangeNotifier {
 
   // Quality preference ('320', '160', '96')
   String _audioQuality = '320';
+
+  // Speed Dial pins
+  List<DialItem> _pinnedDials = [];
+
+  // Real-time audio effects
+  double _playbackSpeed = 1.0;
+  double _spatialBalance = 0.0;
+  bool _is8DEnabled = false;
+  bool _effectsLocked = true;
+  Timer? _spatialTimer;
+  double _spatialPhase = 0.0;
 
   // Subscriptions
   StreamSubscription? _posSub;
@@ -195,6 +208,17 @@ class MusicProvider with ChangeNotifier {
   bool get isTranslatingLyrics => _isTranslatingLyrics;
   List<LyricLine> get displayLyricLines => _displayLyricLines;
   String get audioQuality => _audioQuality;
+  List<DialItem> get pinnedDials => List.unmodifiable(_pinnedDials);
+  double get playbackSpeed => _playbackSpeed;
+  double get spatialBalance => _spatialBalance;
+  bool get is8DEnabled => _is8DEnabled;
+  bool get effectsLocked => _effectsLocked;
+  bool get hasActiveEffects =>
+      (_playbackSpeed - 1.0).abs() > 0.01 ||
+      _is8DEnabled ||
+      _spatialBalance.abs() > 0.01;
+
+  bool isPinned(String key) => _pinnedDials.any((d) => d.key == key);
 
   bool isLiked(String songId) => _likedSongs.any((s) => s.id == songId);
   bool isDownloaded(String songId) => _downloadedSongs.any((s) => s.id == songId);
@@ -226,6 +250,7 @@ class MusicProvider with ChangeNotifier {
     _mostPlayedSongs = Song.deduplicate(await StorageService.loadMostPlayed());
     _downloadedSongs = Song.deduplicate(await StorageService.loadDownloadedSongs());
     _audioQuality = await StorageService.loadAudioQuality();
+    _pinnedDials = await StorageService.loadPinnedDials();
     final prefs = await SharedPreferences.getInstance();
     _lyricsLanguage = prefs.getString('aura_lyrics_lang') ?? 'original';
     notifyListeners();
@@ -870,8 +895,254 @@ class MusicProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  // ==================== SPEED DIAL ====================
+
+  Future<void> togglePinSong(Song song) async {
+    final key = 'song:${song.id}';
+    final existingIdx = _pinnedDials.indexWhere((d) => d.key == key);
+    if (existingIdx >= 0) {
+      _pinnedDials.removeAt(existingIdx);
+    } else {
+      _pinnedDials.insert(
+        0,
+        DialItem(
+          id: song.id,
+          type: DialItemType.song,
+          title: song.title,
+          subtitle: song.artist,
+          image: song.image,
+          payload: song.toJson(),
+        ),
+      );
+      if (_pinnedDials.length > 18) {
+        _pinnedDials = _pinnedDials.sublist(0, 18);
+      }
+    }
+    await StorageService.savePinnedDials(_pinnedDials);
+    notifyListeners();
+  }
+
+  Future<void> togglePinPlaylist(Playlist playlist) async {
+    final key = 'playlist:${playlist.id}';
+    final existingIdx = _pinnedDials.indexWhere((d) => d.key == key);
+    if (existingIdx >= 0) {
+      _pinnedDials.removeAt(existingIdx);
+    } else {
+      final cover = playlist.cover.isNotEmpty
+          ? playlist.cover
+          : (playlist.tracks.isNotEmpty ? playlist.tracks.first.image : '');
+      _pinnedDials.insert(
+        0,
+        DialItem(
+          id: playlist.id,
+          type: DialItemType.playlist,
+          title: playlist.name,
+          subtitle: '${playlist.tracks.length} tracks',
+          image: cover,
+        ),
+      );
+      if (_pinnedDials.length > 18) {
+        _pinnedDials = _pinnedDials.sublist(0, 18);
+      }
+    }
+    await StorageService.savePinnedDials(_pinnedDials);
+    notifyListeners();
+  }
+
+  Future<void> unpinDialItem(String key) async {
+    _pinnedDials.removeWhere((d) => d.key == key);
+    await StorageService.savePinnedDials(_pinnedDials);
+    notifyListeners();
+  }
+
+  Future<void> moveDialItem(int fromIndex, int toIndex) async {
+    if (fromIndex < 0 ||
+        fromIndex >= _pinnedDials.length ||
+        toIndex < 0 ||
+        toIndex >= _pinnedDials.length ||
+        fromIndex == toIndex) {
+      return;
+    }
+    final item = _pinnedDials.removeAt(fromIndex);
+    _pinnedDials.insert(toIndex, item);
+    await StorageService.savePinnedDials(_pinnedDials);
+    notifyListeners();
+  }
+
+  List<ArtistSummary> get topArtists {
+    final counts = <String, int>{};
+    final images = <String, String>{};
+    final displayNames = <String, String>{};
+
+    void recordSong(Song song, int weight) {
+      final parts = song.artist.split(RegExp(r'[,&]|feat\.|ft\.', caseSensitive: false));
+      for (final raw in parts) {
+        final name = raw.trim();
+        if (name.isEmpty ||
+            name.toLowerCase() == 'unknown artist' ||
+            name.toLowerCase() == 'various artists') {
+          continue;
+        }
+        final k = name.toLowerCase();
+        counts[k] = (counts[k] ?? 0) + weight;
+        displayNames.putIfAbsent(k, () => name);
+        if ((images[k]?.isEmpty ?? true) && song.image.isNotEmpty) {
+          images[k] = song.image;
+        }
+      }
+    }
+
+    for (final s in _mostPlayedSongs) {
+      recordSong(s, 3);
+    }
+    for (final s in _likedSongs) {
+      recordSong(s, 2);
+    }
+    for (final s in _recentSongs) {
+      recordSong(s, 2);
+    }
+    for (final pl in _playlists) {
+      for (final s in pl.tracks) {
+        recordSong(s, 1);
+      }
+    }
+
+    final sortedKeys = counts.keys.toList()
+      ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0));
+
+    return sortedKeys.take(12).map((k) {
+      return ArtistSummary(
+        name: displayNames[k] ?? k,
+        image: images[k] ?? '',
+        trackCount: counts[k] ?? 1,
+      );
+    }).toList();
+  }
+
+  // ==================== DISCOVERY (FEELING LUCKY & MOODS) ====================
+
+  Future<Song?> playFeelingLucky() async {
+    final pool = <Song>[
+      ..._likedSongs,
+      ..._mostPlayedSongs,
+      ..._recentSongs,
+      for (final pl in _playlists) ...pl.tracks,
+    ];
+    final deduped = Song.deduplicate(pool);
+    if (deduped.isEmpty) return null;
+    final rng = math.Random();
+    deduped.shuffle(rng);
+    final seed = deduped.first;
+    await playSong(seed, queue: deduped.take(25).toList(), index: 0);
+    return seed;
+  }
+
+  Future<bool> playMoodMix(String mood) async {
+    final queryMap = <String, String>{
+      'Workout': 'workout gym high energy hits',
+      'Energize': 'upbeat energetic party hits',
+      'Feel good': 'feel good happy vibes',
+      'Relax': 'chill relaxing acoustic lofi',
+      'Autoplay': 'trending top hits',
+    };
+    final query = queryMap[mood] ?? mood;
+    try {
+      final results = await SaavnService.search(query, quality: _audioQuality);
+      if (results.isNotEmpty) {
+        await playSong(results.first, queue: results, index: 0);
+        return true;
+      }
+    } catch (_) {}
+    final fallback = await playFeelingLucky();
+    return fallback != null;
+  }
+
+  // ==================== REAL-TIME AUDIO EFFECTS ====================
+
+  Future<void> setPlaybackSpeed(double speed) async {
+    _playbackSpeed = speed.clamp(0.5, 2.0);
+    try {
+      await _player.setPlaybackRate(_playbackSpeed);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> setSpatialBalance(double balance) async {
+    _spatialBalance = balance.clamp(-1.0, 1.0);
+    if (!_is8DEnabled) {
+      try {
+        await _player.setBalance(_spatialBalance);
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  Future<void> toggle8D(bool enabled) async {
+    _is8DEnabled = enabled;
+    _spatialTimer?.cancel();
+    _spatialTimer = null;
+    if (enabled) {
+      _spatialTimer = Timer.periodic(const Duration(milliseconds: 90), (_) async {
+        if (!_isPlaying) return;
+        _spatialPhase += 0.09;
+        final pan = math.sin(_spatialPhase) * 0.85;
+        _spatialBalance = pan;
+        try {
+          await _player.setBalance(pan);
+        } catch (_) {}
+      });
+    } else {
+      _spatialBalance = 0.0;
+      try {
+        await _player.setBalance(0.0);
+      } catch (_) {}
+    }
+    notifyListeners();
+  }
+
+  void setEffectsLocked(bool locked) {
+    _effectsLocked = locked;
+    notifyListeners();
+  }
+
+  Future<void> applyEffectPreset(String preset) async {
+    switch (preset) {
+      case 'Slowed':
+        await setPlaybackSpeed(0.84);
+        break;
+      case 'Nightcore':
+        await setPlaybackSpeed(1.24);
+        break;
+      case 'Podcast':
+        await setPlaybackSpeed(1.15);
+        await toggle8D(false);
+        break;
+      case '8D Space':
+        await setPlaybackSpeed(0.95);
+        await toggle8D(true);
+        break;
+      default:
+        await resetAudioEffects();
+        break;
+    }
+  }
+
+  Future<void> resetAudioEffects() async {
+    _playbackSpeed = 1.0;
+    _is8DEnabled = false;
+    _spatialBalance = 0.0;
+    _spatialTimer?.cancel();
+    _spatialTimer = null;
+    try {
+      await _player.setPlaybackRate(1.0);
+      await _player.setBalance(0.0);
+    } catch (_) {}
+    notifyListeners();
+  }
+
   @override
   void dispose() {
+    _spatialTimer?.cancel();
     _posSub?.cancel();
     _durSub?.cancel();
     _stateSub?.cancel();

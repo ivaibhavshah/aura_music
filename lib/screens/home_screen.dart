@@ -5,13 +5,16 @@ import '../models/song.dart';
 import '../models/playlist.dart';
 import '../models/update_info.dart';
 import '../providers/music_provider.dart';
+import '../providers/theme_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/update_dialog.dart';
+import '../widgets/speed_dial_hub.dart';
 import '../services/saavn_service.dart';
 import '../services/update_service.dart';
 import '../models/genre.dart';
 import '../widgets/genre_card.dart';
 import '../widgets/mini_player.dart';
+import 'customize_screen.dart';
 import 'playlist_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -27,6 +30,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _loadingReleases = true;
   bool _openingRelease = false;
   DateTime? _lastUpdateCheckAt;
+  String? _activeMood;
+  bool _rollingLucky = false;
 
   @override
   void initState() {
@@ -198,61 +203,114 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
 
 
-  Widget _buildQuickTile({
-    required String title,
-    String? imageUrl,
-    IconData fallbackIcon = Icons.music_note_rounded,
-    Color iconColor = const Color(0xFF10B981),
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: const Color(0xFF161B26),
-      borderRadius: BorderRadius.circular(8),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Row(
-          children: [
-            SizedBox(
-              width: 54,
-              height: 54,
-              child: imageUrl != null && imageUrl.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: imageUrl,
-                      fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => Container(
-                        color: const Color(0xFF1E293B),
-                        child: Icon(fallbackIcon, color: iconColor, size: 22),
-                      ),
-                    )
-                  : Container(
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: [Color(0xFF065F46), Color(0xFF1E1B4B)],
-                        ),
-                      ),
-                      child: Icon(fallbackIcon, color: iconColor, size: 22),
-                    ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    height: 1.2,
-                  ),
+  Future<void> _handleFeelingLucky() async {
+    if (_rollingLucky) return;
+    setState(() => _rollingLucky = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final song = await context.read<MusicProvider>().playFeelingLucky();
+      if (mounted && song != null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Feeling Lucky: ${song.title} • ${song.artist}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _rollingLucky = false);
+    }
+  }
+
+  Future<void> _handleMoodTap(String mood) async {
+    setState(() => _activeMood = mood);
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await context.read<MusicProvider>().playMoodMix(mood);
+    if (mounted) {
+      if (ok) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Playing $mood mix')),
+        );
+      }
+    }
+  }
+
+  Future<void> _handleArtistSelected(String artistName) async {
+    final music = context.read<MusicProvider>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final songs = await SaavnService.search(artistName, quality: music.audioQuality);
+      if (songs.isNotEmpty) {
+        await music.playSong(songs.first, queue: songs, index: 0);
+        if (mounted) {
+          messenger.showSnackBar(
+            SnackBar(content: Text('Playing $artistName Radio')),
+          );
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Could not load tracks for $artistName')),
+        );
+      }
+    }
+  }
+
+  Widget _buildMoodBadges(ThemeProvider theme) {
+    const moods = [
+      ('Workout', Icons.fitness_center_rounded),
+      ('Energize', Icons.bolt_rounded),
+      ('Feel good', Icons.wb_sunny_rounded),
+      ('Relax', Icons.spa_rounded),
+      ('Autoplay', Icons.auto_awesome_rounded),
+    ];
+
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        itemCount: moods.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final mood = moods[index].$1;
+          final icon = moods[index].$2;
+          final active = _activeMood == mood;
+          return GestureDetector(
+            onTap: () => _handleMoodTap(mood),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: active
+                    ? theme.accent.withValues(alpha: 0.22)
+                    : theme.surfaceColor,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: active ? theme.accent : theme.borderColor,
+                  width: 1,
                 ),
               ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 15,
+                    color: active ? theme.accent : theme.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    mood,
+                    style: TextStyle(
+                      color: active ? theme.accent : theme.textPrimary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -404,88 +462,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final recent = context.select<MusicProvider, List<Song>>((p) => p.recentSongs);
     final mostPlayed = context.select<MusicProvider, List<Song>>((p) => p.mostPlayedSongs);
-    final liked = context.select<MusicProvider, List<Song>>((p) => p.likedSongs);
     final playlists = context.select<MusicProvider, List<Playlist>>((p) => p.playlists);
     final audioQuality = context.select<MusicProvider, String>((p) => p.audioQuality);
-
-    final quickTiles = <Widget>[];
-    if (liked.isNotEmpty) {
-      quickTiles.add(_buildQuickTile(
-        title: 'Liked Songs',
-        imageUrl: liked.first.image,
-        fallbackIcon: Icons.favorite_rounded,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(
-              playlist: Playlist(
-                id: 'liked_songs',
-                name: 'Liked Songs',
-                cover: liked.first.image,
-                tracks: liked,
-              ),
-            ),
-          ),
-        ),
-      ));
-    }
-    if (mostPlayed.isNotEmpty) {
-      quickTiles.add(_buildQuickTile(
-        title: 'On Repeat',
-        imageUrl: mostPlayed.first.image,
-        fallbackIcon: Icons.repeat_rounded,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(
-              playlist: Playlist(
-                id: 'most_played',
-                name: 'On Repeat • Most Played',
-                cover: mostPlayed.first.image,
-                tracks: mostPlayed,
-              ),
-            ),
-          ),
-        ),
-      ));
-    }
-    if (recent.isNotEmpty) {
-      quickTiles.add(_buildQuickTile(
-        title: 'Recently Played',
-        imageUrl: recent.first.image,
-        fallbackIcon: Icons.history_rounded,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(
-              playlist: Playlist(
-                id: 'recently_played',
-                name: 'Recently Played',
-                cover: recent.first.image,
-                tracks: recent,
-              ),
-            ),
-          ),
-        ),
-      ));
-    }
-    for (final pl in playlists) {
-      if (quickTiles.length >= 6) break;
-      quickTiles.add(_buildQuickTile(
-        title: pl.name,
-        imageUrl: pl.cover,
-        fallbackIcon: Icons.queue_music_rounded,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => PlaylistDetailScreen(playlist: pl),
-          ),
-        ),
-      ));
-    }
+    final theme = ThemeProvider.maybeWatch(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0E14),
+      backgroundColor: theme.background,
       body: SafeArea(
         child: CustomScrollView(
           physics: const ClampingScrollPhysics(),
@@ -503,21 +485,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           Container(
                             padding: const EdgeInsets.all(7),
                             decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF10B981), Color(0xFF3B82F6)],
+                              gradient: LinearGradient(
+                                colors: [theme.accent, theme.accentSecondary],
                               ),
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: const Icon(Icons.graphic_eq_rounded, color: Colors.black, size: 20),
                           ),
                           const SizedBox(width: 10),
-                          const Flexible(
+                          Flexible(
                             child: Text(
                               'Aura Music',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Colors.white,
+                                color: theme.textPrimary,
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: -0.5,
@@ -531,7 +513,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Update Available Badge (Hidden by default, shown ONLY when new update is available)
+                        // Update Available Badge
                         if (_availableUpdate != null && _availableUpdate!.hasUpdate) ...[
                           InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -539,19 +521,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             child: Container(
                               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF10B981).withValues(alpha: 0.15),
+                                color: theme.accent.withValues(alpha: 0.15),
                                 borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: const Color(0xFF10B981).withValues(alpha: 0.4)),
+                                border: Border.all(color: theme.accent.withValues(alpha: 0.4)),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.system_update_rounded, color: Color(0xFF10B981), size: 14),
+                                  Icon(Icons.system_update_rounded, color: theme.accent, size: 14),
                                   const SizedBox(width: 5),
                                   Text(
-                                    'v${_availableUpdate!.latestVersion} Available',
-                                    style: const TextStyle(
-                                      color: Color(0xFF10B981),
+                                    'v${_availableUpdate!.latestVersion}',
+                                    style: TextStyle(
+                                      color: theme.accent,
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -560,8 +542,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                         ],
+                        // I'm Feeling Lucky Die
+                        IconButton(
+                          tooltip: "I'm Feeling Lucky",
+                          onPressed: _handleFeelingLucky,
+                          visualDensity: VisualDensity.compact,
+                          icon: _rollingLucky
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: theme.accent,
+                                  ),
+                                )
+                              : Icon(Icons.casino_rounded, color: theme.accent, size: 22),
+                        ),
+                        // Customize Button
+                        IconButton(
+                          tooltip: 'Customize Theme & Dials',
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const CustomizeScreen()),
+                            );
+                          },
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(Icons.palette_outlined, color: theme.textPrimary, size: 22),
+                        ),
                         // Quality Chip
                         InkWell(
                           borderRadius: BorderRadius.circular(18),
@@ -569,19 +579,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF161B26),
+                              color: theme.surfaceColor,
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                              border: Border.all(color: theme.borderColor),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(Icons.high_quality_rounded, color: Color(0xFF10B981), size: 16),
+                                Icon(Icons.high_quality_rounded, color: theme.accent, size: 15),
                                 const SizedBox(width: 4),
                                 Text(
                                   '${audioQuality}k',
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: theme.textPrimary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -625,30 +635,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
-                        child: const Text('Retry', style: TextStyle(color: Colors.white, fontSize: 12)),
+                        child: Text('Retry', style: TextStyle(color: theme.textPrimary, fontSize: 12)),
                       ),
                     ],
                   ),
                 ),
               ),
 
-            // Spotify-style Quick Access 2-Column Grid
-            if (quickTiles.isNotEmpty)
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    mainAxisExtent: 54,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => quickTiles[index],
-                    childCount: quickTiles.length,
-                  ),
-                ),
+            // Dial Home Mood Badges
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 2),
+                child: _buildMoodBadges(theme),
               ),
+            ),
+
+            // Swipeable Speed Dial / Mixes Dial / Artist Dial
+            SliverToBoxAdapter(
+              child: SpeedDialHub(
+                onArtistSelected: _handleArtistSelected,
+              ),
+            ),
 
             // Jump Back In (Previously Played Songs)
             if (recent.isNotEmpty)

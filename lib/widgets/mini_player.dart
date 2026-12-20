@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../providers/music_provider.dart';
+import '../providers/theme_provider.dart';
 import '../screens/now_playing_screen.dart';
+import 'dial_progress_bar.dart';
 
 class MiniPlayer extends StatefulWidget {
   const MiniPlayer({super.key});
@@ -47,6 +49,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<MusicProvider>();
+    final theme = ThemeProvider.maybeWatch(context);
     final song = provider.currentSong;
 
     if (song == null) return const SizedBox.shrink();
@@ -57,6 +60,7 @@ class _MiniPlayerState extends State<MiniPlayer> {
     final progress = durSeconds > 0
         ? (provider.position.inSeconds / durSeconds).clamp(0.0, 1.0)
         : 0.0;
+    final blur = theme.effectiveBlur;
 
     return GestureDetector(
       onHorizontalDragStart: (_) {
@@ -97,12 +101,12 @@ class _MiniPlayerState extends State<MiniPlayer> {
           borderRadius: BorderRadius.circular(20),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.45),
+              color: Colors.black.withValues(alpha: theme.isLight ? 0.14 : 0.45),
               blurRadius: 24,
               offset: const Offset(0, 8),
             ),
             BoxShadow(
-              color: const Color(0xFF10B981).withValues(alpha: 0.08),
+              color: theme.accent.withValues(alpha: 0.12),
               blurRadius: 16,
               offset: const Offset(0, 2),
             ),
@@ -111,25 +115,26 @@ class _MiniPlayerState extends State<MiniPlayer> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF131823).withValues(alpha: 0.78),
+                color: theme.glassFill,
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
+                  color: theme.borderColor,
                   width: 1,
                 ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Progress line
-                  LinearProgressIndicator(
-                    value: progress,
-                    minHeight: 2,
-                    backgroundColor: Colors.transparent,
-                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF10B981)),
+                  DialProgressBar(
+                    progress: progress,
+                    isPlaying: provider.isPlaying,
+                    style: theme.progressBarStyle,
+                    activeColor: theme.accent,
+                    inactiveColor: Colors.transparent,
+                    interactive: false,
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

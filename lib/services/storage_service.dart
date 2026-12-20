@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
+import '../models/dial_item.dart';
 
 class StorageService {
   static const String _keyPlaylists = 'aura_playlists';
@@ -10,6 +11,7 @@ class StorageService {
   static const String _keyDownloaded = 'aura_downloaded_songs';
   static const String _keyPlayCounts = 'aura_play_counts';
   static const String _keyQuality = 'aura_audio_quality';
+  static const String _keyPinnedDials = 'aura_pinned_dials_v1';
   static const String _keyVersionFlag = 'aura_playlists_v3_verified';
 
   static Future<List<Playlist>> loadPlaylists() async {
@@ -152,6 +154,27 @@ class StorageService {
   static Future<void> saveAudioQuality(String quality) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyQuality, quality);
+  }
+
+  static Future<List<DialItem>> loadPinnedDials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyPinnedDials);
+      if (raw == null) return [];
+      final list = json.decode(raw) as List<dynamic>;
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(DialItem.fromJson)
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> savePinnedDials(List<DialItem> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = items.map((d) => d.toJson()).toList();
+    await prefs.setString(_keyPinnedDials, json.encode(data));
   }
 
   static List<Playlist> _defaultPlaylists() {

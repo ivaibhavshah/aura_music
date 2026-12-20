@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:audio_service/audio_service.dart';
 
 import 'providers/music_provider.dart';
+import 'providers/theme_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/library_screen.dart';
@@ -65,6 +65,7 @@ void main(List<String> args) async {
   runApp(
     MultiProvider(
       providers: [
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => MusicProvider(audioHandler: audioHandler)),
       ],
       child: AuraMusicApp(initialLink: initialLink),
@@ -79,20 +80,11 @@ class AuraMusicApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = context.watch<ThemeProvider>();
     return MaterialApp(
       title: 'Aura Music',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF0B0E14),
-        primaryColor: const Color(0xFF10B981),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF10B981),
-          secondary: Color(0xFF8B5CF6),
-          surface: Color(0xFF161B26),
-        ),
-        fontFamily: GoogleFonts.inter().fontFamily,
-      ),
+      theme: theme.themeData,
       home: MainNavigationShell(initialLink: initialLink),
     );
   }
@@ -117,6 +109,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     _initDeepLinks();
     HardwareKeyboard.instance.addHandler(_handleMediaKey);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        final startTab = ThemeProvider.maybeRead(context).startTabIndex;
+        if (startTab != _currentIndex) {
+          setState(() => _currentIndex = startTab);
+        }
+      }
       if (widget.initialLink != null && widget.initialLink!.isNotEmpty) {
         _handleAuraLink(widget.initialLink!);
       }
@@ -219,11 +217,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ThemeProvider.maybeWatch(context);
     final isOffline = context.select<MusicProvider, bool>((p) => p.isOffline);
     final safeIndex = (!isOffline && _currentIndex > 2) ? 0 : _currentIndex;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0E14),
+      backgroundColor: theme.background,
       extendBody: true,
       body: IndexedStack(
         index: safeIndex,

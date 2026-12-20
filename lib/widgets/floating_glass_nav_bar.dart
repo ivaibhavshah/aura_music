@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../providers/theme_provider.dart';
 
 class FloatingGlassNavBar extends StatelessWidget {
   final int currentIndex;
@@ -15,6 +16,9 @@ class FloatingGlassNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = ThemeProvider.maybeWatch(context);
+    final blur = theme.effectiveBlur;
+
     return Container(
       margin: const EdgeInsets.fromLTRB(22, 4, 22, 14),
       height: 64,
@@ -22,12 +26,12 @@ class FloatingGlassNavBar extends StatelessWidget {
         borderRadius: BorderRadius.circular(36),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.55),
+            color: Colors.black.withValues(alpha: theme.isLight ? 0.14 : 0.55),
             blurRadius: 30,
             offset: const Offset(0, 10),
           ),
           BoxShadow(
-            color: const Color(0xFF10B981).withValues(alpha: 0.10),
+            color: theme.accent.withValues(alpha: theme.isLight ? 0.12 : 0.16),
             blurRadius: 20,
             offset: const Offset(0, 2),
           ),
@@ -36,13 +40,13 @@ class FloatingGlassNavBar extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(36),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
+          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF131823).withValues(alpha: 0.72),
+              color: theme.glassFill,
               borderRadius: BorderRadius.circular(36),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.13),
+                color: theme.borderColor,
                 width: 1.2,
               ),
             ),
@@ -55,18 +59,21 @@ class FloatingGlassNavBar extends StatelessWidget {
                   activeIcon: Icons.home_filled,
                   inactiveIcon: Icons.home_outlined,
                   label: 'Home',
+                  theme: theme,
                 ),
                 _buildNavItem(
                   index: 1,
                   activeIcon: Icons.search_rounded,
                   inactiveIcon: Icons.search_rounded,
                   label: 'Search',
+                  theme: theme,
                 ),
                 _buildNavItem(
                   index: 2,
                   activeIcon: Icons.library_music_rounded,
                   inactiveIcon: Icons.library_music_outlined,
                   label: 'Library',
+                  theme: theme,
                 ),
                 if (showDownloads)
                   _buildNavItem(
@@ -74,6 +81,7 @@ class FloatingGlassNavBar extends StatelessWidget {
                     activeIcon: Icons.offline_pin_rounded,
                     inactiveIcon: Icons.offline_pin_outlined,
                     label: 'Offline',
+                    theme: theme,
                   ),
               ],
             ),
@@ -88,6 +96,7 @@ class FloatingGlassNavBar extends StatelessWidget {
     required IconData activeIcon,
     required IconData inactiveIcon,
     required String label,
+    required ThemeProvider theme,
   }) {
     final isSelected = currentIndex == index;
 
@@ -103,12 +112,12 @@ class FloatingGlassNavBar extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF10B981).withValues(alpha: 0.16)
+              ? theme.accent.withValues(alpha: 0.16)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(24),
           border: isSelected
               ? Border.all(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                  color: theme.accent.withValues(alpha: 0.35),
                   width: 1,
                 )
               : null,
@@ -118,15 +127,15 @@ class FloatingGlassNavBar extends StatelessWidget {
           children: [
             Icon(
               isSelected ? activeIcon : inactiveIcon,
-              color: isSelected ? const Color(0xFF10B981) : Colors.white.withValues(alpha: 0.5),
+              color: isSelected ? theme.accent : theme.textMuted,
               size: 23,
             ),
             if (isSelected) ...[
               const SizedBox(width: 8),
               Text(
                 label,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: theme.textPrimary,
                   fontWeight: FontWeight.bold,
                   fontSize: 13,
                   letterSpacing: -0.2,
