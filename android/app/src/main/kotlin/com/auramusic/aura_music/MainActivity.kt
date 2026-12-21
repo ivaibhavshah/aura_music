@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.webkit.CookieManager
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -18,6 +19,7 @@ import java.io.File
 class MainActivity : AudioServiceActivity() {
     private val channelName = "com.auramusic.aura_music/deeplink"
     private val updaterChannelName = "com.auramusic.aura_music/updater"
+    private val cookiesChannelName = "com.auramusic.aura_music/cookies"
     private var deepLinkChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -58,6 +60,26 @@ class MainActivity : AudioServiceActivity() {
                         result.success(installApk(filePath))
                     } catch (e: Exception) {
                         result.error("INSTALL_FAILED", e.message, null)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, cookiesChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "getCookies") {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrEmpty()) {
+                        result.success(null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val cm = CookieManager.getInstance()
+                        cm.flush()
+                        result.success(cm.getCookie(url))
+                    } catch (e: Exception) {
+                        result.error("COOKIE_ERROR", e.message, null)
                     }
                 } else {
                     result.notImplemented()

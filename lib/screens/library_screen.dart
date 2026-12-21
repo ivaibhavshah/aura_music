@@ -48,23 +48,9 @@ class LibraryScreen extends StatelessWidget {
                             try {
                               signedIn = ctx.watch<SpotifyAccountProvider>().isSignedIn;
                             } catch (_) {}
-                            return IconButton(
-                              icon: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: signedIn
-                                      ? const Color(0xFF1DB954).withValues(alpha: 0.22)
-                                      : Colors.white12,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Icon(
-                                  Icons.music_note_rounded,
-                                  color: signedIn ? const Color(0xFF1DB954) : Colors.white,
-                                  size: 21,
-                                ),
-                              ),
-                              tooltip: 'Spotify Sign-In',
-                              onPressed: () {
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: () {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
@@ -72,6 +58,37 @@ class LibraryScreen extends StatelessWidget {
                                   ),
                                 );
                               },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: signedIn
+                                      ? const Color(0xFF1DB954).withValues(alpha: 0.22)
+                                      : const Color(0xFF1DB954).withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: const Color(0xFF1DB954).withValues(alpha: signedIn ? 0.65 : 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      signedIn ? Icons.check_circle_rounded : Icons.login_rounded,
+                                      color: const Color(0xFF1DB954),
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    const Text(
+                                      'Spotify',
+                                      style: TextStyle(
+                                        color: Color(0xFF1DB954),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             );
                           },
                         ),

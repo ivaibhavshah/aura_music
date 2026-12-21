@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -6,6 +8,7 @@ import '../providers/music_provider.dart';
 import '../providers/spotify_account_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
+import 'spotify_webview_login_screen.dart';
 
 class SpotifyAccountScreen extends StatefulWidget {
   const SpotifyAccountScreen({super.key});
@@ -19,10 +22,27 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
   final TextEditingController _spDcCtrl = TextEditingController();
   bool _obscure = true;
 
+  bool get _supportsInAppWebView => !kIsWeb && Platform.isAndroid;
+
   @override
   void dispose() {
     _spDcCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _openInAppLogin() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const SpotifyWebViewLoginScreen(),
+      ),
+    );
+    if (ok == true && mounted) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Signed in to Spotify!')),
+      );
+    }
   }
 
   Future<void> _openSpotifyWeb() async {
@@ -83,7 +103,7 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
             const Icon(Icons.music_note_rounded, color: _spotifyGreen, size: 22),
             const SizedBox(width: 8),
             Text(
-              'Spotify Sign-In',
+              'Spotify Login',
               style: TextStyle(
                 color: theme.textPrimary,
                 fontWeight: FontWeight.w800,
@@ -147,6 +167,7 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Primary Login Card
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
@@ -159,7 +180,7 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
                 theme.surfaceColor,
               ],
             ),
-            border: Border.all(color: _spotifyGreen.withValues(alpha: 0.35)),
+            border: Border.all(color: _spotifyGreen.withValues(alpha: 0.4)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -172,15 +193,15 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
                       color: _spotifyGreen,
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(Icons.cookie_rounded, color: Colors.black, size: 24),
+                    child: const Icon(Icons.login_rounded, color: Colors.black, size: 24),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      'Dial-style Spotify Sign-In',
+                      'Sign in to Spotify',
                       style: TextStyle(
                         color: theme.textPrimary,
-                        fontSize: 18,
+                        fontSize: 19,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -189,134 +210,139 @@ class _SpotifyAccountScreenState extends State<SpotifyAccountScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Sign in using your open.spotify.com session cookie (sp_dc) — no Developer Client ID required. Sync your playlists and Liked Songs straight into Aura Music & Mixes Dial.',
+                'Log in directly inside Aura Music to sync your Spotify playlists and Liked Songs into your Library & Mixes Dial — just like Dial.',
                 style: TextStyle(color: theme.textSecondary, fontSize: 13, height: 1.4),
               ),
+              const SizedBox(height: 18),
+              if (_supportsInAppWebView)
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: sp.isBusy ? null : _openInAppLogin,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _spotifyGreen,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: const Icon(Icons.open_in_browser_rounded),
+                    label: const Text(
+                      'Log in with Spotify',
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                    ),
+                  ),
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _openSpotifyWeb,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _spotifyGreen,
+                      side: BorderSide(color: _spotifyGreen.withValues(alpha: 0.5)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                    label: const Text(
+                      'Open open.spotify.com',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
         const SizedBox(height: 18),
 
-        // Steps card
+        // Manual sp_dc Cookie Fallback (collapsible on Android, open on Desktop)
         Container(
-          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: theme.surfaceColor,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: theme.borderColor),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'HOW TO GET YOUR SP_DC COOKIE',
-                style: TextStyle(
-                  color: theme.textMuted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 10),
-              _stepRow('1', 'Open open.spotify.com and sign in.', theme),
-              _stepRow('2', 'Open DevTools → Application → Cookies → open.spotify.com.', theme),
-              _stepRow('3', 'Copy the value of the cookie named sp_dc and paste it below.', theme),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _openSpotifyWeb,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: _spotifyGreen,
-                  side: BorderSide(color: _spotifyGreen.withValues(alpha: 0.45)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                label: const Text('Open open.spotify.com'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 18),
-
-        // Input card
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: theme.surfaceColor,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: theme.borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'sp_dc Cookie',
+          clipBehavior: Clip.antiAlias,
+          child: Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              initiallyExpanded: !_supportsInAppWebView,
+              iconColor: theme.textSecondary,
+              collapsedIconColor: theme.textMuted,
+              title: Text(
+                'Advanced: Paste sp_dc cookie manually',
                 style: TextStyle(
                   color: theme.textPrimary,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _spDcCtrl,
-                obscureText: _obscure,
-                style: TextStyle(color: theme.textPrimary, fontSize: 13.5),
-                decoration: InputDecoration(
-                  hintText: 'AQD... or sp_dc=AQD...',
-                  hintStyle: TextStyle(color: theme.textMuted),
-                  filled: true,
-                  fillColor: theme.surfaceElevated,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                      _obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
-                      color: theme.textMuted,
-                      size: 20,
+              subtitle: Text(
+                'Use this if you prefer signing in from a desktop browser',
+                style: TextStyle(color: theme.textMuted, fontSize: 11.5),
+              ),
+              childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                _stepRow('1', 'Open open.spotify.com and sign in.', theme),
+                _stepRow('2', 'Open DevTools → Application → Cookies → open.spotify.com.', theme),
+                _stepRow('3', 'Copy the value of sp_dc and paste it below.', theme),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _spDcCtrl,
+                  obscureText: _obscure,
+                  style: TextStyle(color: theme.textPrimary, fontSize: 13.5),
+                  decoration: InputDecoration(
+                    hintText: 'AQD... or sp_dc=AQD...',
+                    hintStyle: TextStyle(color: theme.textMuted),
+                    filled: true,
+                    fillColor: theme.surfaceElevated,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
                     ),
-                    onPressed: () => setState(() => _obscure = !_obscure),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                        color: theme.textMuted,
+                        size: 20,
+                      ),
+                      onPressed: () => setState(() => _obscure = !_obscure),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Stored locally on this device only and sent directly to Spotify.',
-                style: TextStyle(color: theme.textMuted, fontSize: 11),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: sp.isBusy
-                      ? null
-                      : () async {
-                          final ok = await sp.signInWithSpDc(_spDcCtrl.text);
-                          if (ok && mounted) {
-                            _spDcCtrl.clear();
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: _spotifyGreen,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  ),
-                  icon: sp.isBusy
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
-                        )
-                      : const Icon(Icons.login_rounded),
-                  label: const Text(
-                    'Sign In to Spotify',
-                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: sp.isBusy
+                        ? null
+                        : () async {
+                            final ok = await sp.signInWithSpDc(_spDcCtrl.text);
+                            if (ok && mounted) {
+                              _spDcCtrl.clear();
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _spotifyGreen,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: sp.isBusy
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
+                          )
+                        : const Icon(Icons.check_rounded),
+                    label: const Text(
+                      'Sign In with Cookie',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
