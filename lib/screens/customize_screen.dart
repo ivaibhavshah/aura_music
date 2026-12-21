@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/music_provider.dart';
 import '../providers/spotify_account_provider.dart';
+import '../providers/connected_accounts_provider.dart';
 import '../providers/theme_provider.dart';
 import '../widgets/dial_progress_bar.dart';
-import 'spotify_account_screen.dart';
+import 'connected_accounts_screen.dart';
 
 class CustomizeScreen extends StatelessWidget {
   const CustomizeScreen({super.key});
@@ -301,19 +302,20 @@ class CustomizeScreen extends StatelessWidget {
           ),
           const SizedBox(height: 22),
 
-          _sectionHeader('SPOTIFY ACCOUNT', theme),
+          _sectionHeader('CONNECTED ACCOUNTS', theme),
           const SizedBox(height: 10),
           Builder(
             builder: (ctx) {
-              bool signedIn = false;
-              String subtitle = 'Sign in with sp_dc cookie to sync playlists & likes';
+              final linked = <String>[];
               try {
-                final sp = ctx.watch<SpotifyAccountProvider>();
-                signedIn = sp.isSignedIn;
-                if (signedIn) {
-                  subtitle = 'Signed in as ${sp.profile?.displayName ?? 'Spotify User'}';
-                }
+                if (ctx.watch<SpotifyAccountProvider>().isSignedIn) linked.add('Spotify');
+                final acc = ctx.watch<ConnectedAccountsProvider>();
+                if (acc.isSaavnSignedIn) linked.add('JioSaavn');
+                if (acc.isYtmSignedIn) linked.add('YT Music');
               } catch (_) {}
+              final subtitle = linked.isEmpty
+                  ? 'Sign in to Spotify, JioSaavn & YouTube Music'
+                  : 'Connected: ${linked.join(', ')}';
               return _cardContainer(
                 theme: theme,
                 child: ListTile(
@@ -321,13 +323,13 @@ class CustomizeScreen extends StatelessWidget {
                   leading: Container(
                     padding: const EdgeInsets.all(9),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1DB954).withValues(alpha: 0.18),
+                      color: theme.accent.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(Icons.cookie_rounded, color: Color(0xFF1DB954), size: 22),
+                    child: Icon(Icons.manage_accounts_rounded, color: theme.accent, size: 22),
                   ),
                   title: Text(
-                    'Spotify Sign-In',
+                    'Spotify • JioSaavn • YT Music',
                     style: TextStyle(
                       color: theme.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -337,14 +339,14 @@ class CustomizeScreen extends StatelessWidget {
                   subtitle: Text(
                     subtitle,
                     style: TextStyle(
-                      color: signedIn ? const Color(0xFF1DB954) : theme.textMuted,
+                      color: linked.isNotEmpty ? theme.accent : theme.textMuted,
                       fontSize: 12,
                     ),
                   ),
                   trailing: Icon(Icons.chevron_right_rounded, color: theme.textMuted),
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => const SpotifyAccountScreen()),
+                    MaterialPageRoute(builder: (_) => const ConnectedAccountsScreen()),
                   ),
                 ),
               );

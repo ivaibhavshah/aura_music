@@ -4,11 +4,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../models/playlist.dart';
 import '../providers/music_provider.dart';
 import '../providers/spotify_account_provider.dart';
+import '../providers/connected_accounts_provider.dart';
 import '../widgets/import_playlist_dialog.dart';
 import '../widgets/create_playlist_dialog.dart';
 import '../widgets/mini_player.dart';
 import 'playlist_detail_screen.dart';
-import 'spotify_account_screen.dart';
+import 'connected_accounts_screen.dart';
 
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
@@ -44,9 +45,14 @@ class LibraryScreen extends StatelessWidget {
                       children: [
                         Builder(
                           builder: (ctx) {
-                            bool signedIn = false;
+                            int connectedCount = 0;
                             try {
-                              signedIn = ctx.watch<SpotifyAccountProvider>().isSignedIn;
+                              if (ctx.watch<SpotifyAccountProvider>().isSignedIn) {
+                                connectedCount++;
+                              }
+                              final acc = ctx.watch<ConnectedAccountsProvider>();
+                              if (acc.isSaavnSignedIn) connectedCount++;
+                              if (acc.isYtmSignedIn) connectedCount++;
                             } catch (_) {}
                             return InkWell(
                               borderRadius: BorderRadius.circular(20),
@@ -54,34 +60,44 @@ class LibraryScreen extends StatelessWidget {
                                 Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => const SpotifyAccountScreen(),
+                                    builder: (_) => const ConnectedAccountsScreen(),
                                   ),
                                 );
                               },
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                 decoration: BoxDecoration(
-                                  color: signedIn
-                                      ? const Color(0xFF1DB954).withValues(alpha: 0.22)
-                                      : const Color(0xFF1DB954).withValues(alpha: 0.14),
+                                  color: connectedCount > 0
+                                      ? const Color(0xFF10B981).withValues(alpha: 0.22)
+                                      : Colors.white12,
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: const Color(0xFF1DB954).withValues(alpha: signedIn ? 0.65 : 0.35),
+                                    color: connectedCount > 0
+                                        ? const Color(0xFF10B981).withValues(alpha: 0.6)
+                                        : Colors.white24,
                                   ),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      signedIn ? Icons.check_circle_rounded : Icons.login_rounded,
-                                      color: const Color(0xFF1DB954),
+                                      connectedCount > 0
+                                          ? Icons.verified_user_rounded
+                                          : Icons.login_rounded,
+                                      color: connectedCount > 0
+                                          ? const Color(0xFF10B981)
+                                          : Colors.white,
                                       size: 16,
                                     ),
                                     const SizedBox(width: 5),
-                                    const Text(
-                                      'Spotify',
+                                    Text(
+                                      connectedCount > 0
+                                          ? '$connectedCount Linked'
+                                          : 'Accounts',
                                       style: TextStyle(
-                                        color: Color(0xFF1DB954),
+                                        color: connectedCount > 0
+                                            ? const Color(0xFF10B981)
+                                            : Colors.white,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700,
                                       ),

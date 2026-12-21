@@ -8,6 +8,7 @@ import 'package:audio_service/audio_service.dart';
 import 'providers/music_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/spotify_account_provider.dart';
+import 'providers/connected_accounts_provider.dart';
 import 'screens/home_screen.dart';
 import 'screens/search_screen.dart';
 import 'screens/library_screen.dart';
@@ -68,6 +69,7 @@ void main(List<String> args) async {
       providers: [
         ChangeNotifierProvider(create: (_) => ThemeProvider()),
         ChangeNotifierProvider(create: (_) => SpotifyAccountProvider()),
+        ChangeNotifierProvider(create: (_) => ConnectedAccountsProvider()),
         ChangeNotifierProvider(create: (_) => MusicProvider(audioHandler: audioHandler)),
       ],
       child: AuraMusicApp(initialLink: initialLink),
